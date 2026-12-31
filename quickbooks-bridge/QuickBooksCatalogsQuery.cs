@@ -17,7 +17,10 @@ namespace LibraryPos.QuickBooksBridge
             bool? isTaxable,
             double? taxRate,
             double? quantityOnHand = null,
-            double? salesPrice = null
+        double? salesPrice = null,
+        string email = null,
+        string phone = null,
+        string address = null
         )
         {
             ListId = listId;
@@ -29,6 +32,9 @@ namespace LibraryPos.QuickBooksBridge
             TaxRate = taxRate;
             QuantityOnHand = quantityOnHand;
             SalesPrice = salesPrice;
+        Email = email;
+        Phone = phone;
+        Address = address;
         }
 
         internal string ListId { get; private set; }
@@ -40,6 +46,9 @@ namespace LibraryPos.QuickBooksBridge
         internal double? TaxRate { get; private set; }
         internal double? QuantityOnHand { get; private set; }
         internal double? SalesPrice { get; private set; }
+        internal string Email { get; private set; }
+        internal string Phone { get; private set; }
+        internal string Address { get; private set; }
 
         internal string ToJson()
         {
@@ -52,6 +61,9 @@ namespace LibraryPos.QuickBooksBridge
                 ",\"taxRate\":" + (TaxRate.HasValue ? TaxRate.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture) : "null") +
                 ",\"quantityOnHand\":" + NullableJsonNumber(QuantityOnHand) +
                 ",\"salesPrice\":" + NullableJsonNumber(SalesPrice) +
+                ",\"email\":" + NullableJsonString(Email) +
+                ",\"phone\":" + NullableJsonString(Phone) +
+                ",\"address\":" + NullableJsonString(Address) +
                 "}";
         }
 
@@ -217,7 +229,7 @@ namespace LibraryPos.QuickBooksBridge
                 ConfigureActiveFilter(itemMaxReturned, itemActiveStatus);
 
                 customerQuery = requestSet.AppendCustomerQueryRq();
-                AddElements(customerQuery.IncludeRetElementList, "ListID", "Name", "FullName");
+                AddElements(customerQuery.IncludeRetElementList, "ListID", "Name", "FullName", "Email", "Phone", "BillAddress");
                 customerListQuery = customerQuery.ORCustomerListQuery;
                 customerFilter = customerListQuery.CustomerListFilter;
                 customerMaxReturned = customerFilter.MaxReturned;
@@ -599,6 +611,42 @@ namespace LibraryPos.QuickBooksBridge
             }
         }
 
+        private static string ReadBillingAddress(IAddress address)
+        {
+            if (address == null)
+            {
+                return null;
+            }
+            List<string> parts = new List<string>();
+            IQBStringType[] addressParts = null;
+            try
+            {
+                addressParts = new[] {
+                    address.Addr1, address.Addr2, address.Addr3, address.Addr4, address.Addr5,
+                    address.City, address.State, address.PostalCode, address.Country
+                };
+                foreach (IQBStringType part in addressParts)
+                {
+                    string value = GetOptionalValue(part);
+                    if (!String.IsNullOrWhiteSpace(value) && !parts.Contains(value))
+                    {
+                        parts.Add(value);
+                    }
+                }
+            }
+            finally
+            {
+                if (addressParts != null)
+                {
+                    foreach (IQBStringType part in addressParts)
+                    {
+                        ReleaseAll(part);
+                    }
+                }
+            }
+            return parts.Count == 0 ? null : String.Join(", ", parts);
+        }
+
         private static List<QuickBooksCatalogEntry> ReadCustomers(ICustomerRetList customers)
         {
             List<QuickBooksCatalogEntry> result = new List<QuickBooksCatalogEntry>();
@@ -612,16 +660,37 @@ namespace LibraryPos.QuickBooksBridge
                 IQBIDType listId = null;
                 IQBStringType name = null;
                 IQBStringType fullName = null;
+                IQBStringType email = null;
+                IQBStringType phone = null;
+                IAddress billAddress = null;
                 try
                 {
                     listId = customer.ListID;
                     name = customer.Name;
                     fullName = customer.FullName;
-                    result.Add(CreateEntry(listId, name, fullName, "customer", false, null, null));
+                    email = customer.Email;
+                    phone = customer.Phone;
+                    billAddress = customer.BillAddress;
+                    string address = ReadBillingAddress(billAddress);
+                    QuickBooksCatalogEntry entry = CreateEntry(
+                        listId,
+                        name,
+                        fullName,
+                        "customer",
+                        false,
+                        null,
+                        null,
+                        null,
+                        null,
+                        GetOptionalValue(email),
+                        GetOptionalValue(phone),
+                        address
+                    );
+                    result.Add(entry);
                 }
                 finally
                 {
-                    ReleaseAll(fullName, name, listId, customer);
+                    ReleaseAll(billAddress, phone, email, fullName, name, listId, customer);
                 }
             }
             return result;
@@ -782,7 +851,10 @@ namespace LibraryPos.QuickBooksBridge
             bool? isTaxable,
             double? taxRate,
             double? quantityOnHand = null,
-            double? salesPrice = null
+            double? salesPrice = null,
+            string email = null,
+            string phone = null,
+            string address = null
         )
         {
             string listIdValue = GetRequiredValue(listId, "ListID");
@@ -806,7 +878,10 @@ namespace LibraryPos.QuickBooksBridge
                 isTaxable,
                 taxRate,
                 quantityOnHand,
-                salesPrice
+                salesPrice,
+                email,
+                phone,
+                address
             );
         }
 

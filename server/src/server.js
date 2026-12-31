@@ -19,6 +19,10 @@ import discountRoutes from "./routes/discount.routes.js";
 import requestRoutes from "./routes/request.routes.js";
 import settingsRoutes from "./routes/settings.routes.js";
 import proformaRoutes from "./routes/proforma.routes.js";
+import expenseRoutes from "./routes/expense.routes.js";
+import budgetRoutes from "./routes/budget.routes.js";
+import auditRoutes from "./routes/audit.routes.js";
+import accountingRoutes from "./routes/accounting.routes.js";
 import auditActivity from "./middleware/auditActivity.js";
 import { expireDueProformas } from "./services/proformaWorkflow.js";
 
@@ -92,6 +96,10 @@ app.use("/api/customers", authenticate, customerRoutes);
 app.use("/api/discounts", authenticate, discountRoutes);
 app.use("/api/requests", authenticate, requestRoutes);
 app.use("/api/proformas", authenticate, proformaRoutes);
+app.use("/api/expenses", authenticate, expenseRoutes);
+app.use("/api/budgets", authenticate, budgetRoutes);
+app.use("/api/audit-logs", authenticate, auditRoutes);
+app.use("/api/accounting", authenticate, accountingRoutes);
 
 // Unknown routes
 app.use((req, res) => {
@@ -135,8 +143,18 @@ async function startServer() {
     const expiryTimer = setInterval(expireProformas, 60_000);
     expiryTimer.unref();
 
-    app.listen(PORT, () => {
+    const server = app.listen(PORT, () => {
       console.log(`Server: http://localhost:${PORT}`);
+    });
+    server.on("error", error => {
+      if (error.code === "EADDRINUSE") {
+        console.error(`Startup failed: port ${PORT} is already in use by another POS backend process.`);
+        console.error("Stop the existing server before starting a new one.");
+        process.exit(0);
+        return;
+      }
+      console.error("Server listen failed:", error.message);
+      process.exit(1);
     });
   } catch (error) {
     console.error("Startup failed:", error.message);

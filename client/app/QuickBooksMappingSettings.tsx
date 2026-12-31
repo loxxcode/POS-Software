@@ -62,6 +62,15 @@ type Preferences = {
   homeCurrencyCode: string | null;
   homeCurrencyName: string | null;
 };
+type CompanyVerification = {
+  companyVerified: boolean;
+  companyName: string | null;
+  legalCompanyName: string | null;
+  country: string | null;
+  companyIdentityKey: string;
+  isSampleCompany?: boolean;
+  allowSampleCompany?: boolean;
+};
 type ProductMapping = { _id: string; sku: string; name: string; quickBooksItemListId: string | null };
 type CustomerMapping = { _id: string; name: string; quickBooksListId: string | null };
 type Page<T> = { count: number; page: number; limit: number; data: T[] };
@@ -78,7 +87,10 @@ type PaymentMapping = {
 type MappingConfig = {
   accountsReceivableAccountListId: string | null;
   inventoryAdjustmentAccountListId: string | null;
+  expenseBankAccountListId: string | null;
+  expenseAccountListId: string | null;
   defaultCustomerListId: string | null;
+  allowSampleCompany: boolean;
   taxRateMappings: TaxMapping[];
   paymentMethodMappings: PaymentMapping[];
 };
@@ -110,7 +122,10 @@ const methodLabels: Record<PaymentMapping["posPaymentMethod"], string> = {
 const defaultConfig: MappingConfig = {
   accountsReceivableAccountListId: null,
   inventoryAdjustmentAccountListId: null,
+  expenseBankAccountListId: null,
+  expenseAccountListId: null,
   defaultCustomerListId: null,
+  allowSampleCompany: false,
   taxRateMappings: [],
   paymentMethodMappings: [],
 };
@@ -325,6 +340,7 @@ export default function QuickBooksMappingSettings() {
   const [config, setConfig] = useState<MappingConfig>(defaultConfig);
   const [configLoading, setConfigLoading] = useState(true);
   const [configSaving, setConfigSaving] = useState(false);
+  const [inventoryAccountSaving, setInventoryAccountSaving] = useState(false);
   const [configError, setConfigError] = useState("");
   const [configNotice, setConfigNotice] = useState("");
   const [products, setProducts] = useState<Page<ProductMapping>>({ count: 0, page: 1, limit: 25, data: [] });
@@ -349,6 +365,8 @@ export default function QuickBooksMappingSettings() {
   const [syncJobsLoading, setSyncJobsLoading] = useState(false);
   const [syncJobsError, setSyncJobsError] = useState("");
   const [syncJobsNotice, setSyncJobsNotice] = useState("");
+  const [company, setCompany] = useState<CompanyVerification | null>(null);
+  const [companyLoading, setCompanyLoading] = useState(false);
 
   const salesItems = useMemo(
     () => catalogs?.items.filter(item =>
@@ -373,6 +391,14 @@ export default function QuickBooksMappingSettings() {
   const depositAccounts = useMemo(
     () => catalogs?.accounts.filter(account =>
       account.type === "atBank" || account.type === "atOtherCurrentAsset"
+    ) || [],
+    [catalogs]
+  );
+  const expenseAccounts = useMemo(
+    () => catalogs?.accounts.filter(account =>
+      account.type === "atExpense" ||
+      account.type === "atOtherExpense" ||
+      account.type === "atCostOfGoodsSold"
     ) || [],
     [catalogs]
   );
@@ -411,7 +437,10 @@ export default function QuickBooksMappingSettings() {
         if (active) setConfig({
           accountsReceivableAccountListId: data.accountsReceivableAccountListId,
           inventoryAdjustmentAccountListId: data.inventoryAdjustmentAccountListId || null,
+          expenseBankAccountListId: data.expenseBankAccountListId || null,
+          expenseAccountListId: data.expenseAccountListId || null,
           defaultCustomerListId: data.defaultCustomerListId || null,
+          allowSampleCompany: data.allowSampleCompany === true,
           taxRateMappings: data.taxRateMappings || [],
           paymentMethodMappings: data.paymentMethodMappings || [],
         });
@@ -421,6 +450,22 @@ export default function QuickBooksMappingSettings() {
       })
       .finally(() => {
         if (active) setConfigLoading(false);
+      });
+
+    request<CompanyVerification & { isSampleCompany: boolean }>("/api/sync/quickbooks/company")
+      .then(data => {
+        if (active) setCompany({
+          companyVerified: data.companyVerified,
+          companyName: data.companyName,
+          legalCompanyName: data.legalCompanyName,
+          country: data.country,
+          companyIdentityKey: data.companyIdentityKey,
+          isSampleCompany: data.isSampleCompany,
+          allowSampleCompany: data.allowSampleCompany,
+        });
+      })
+      .catch(() => {
+        if (active) setCompany(null);
       });
 
     return () => {
@@ -635,18 +680,96 @@ export default function QuickBooksMappingSettings() {
     }
   }
 
+  async function verifyCompany() {
+    setCompanyLoading(true);
+    setConfigError("");
+    setConfigNotice("");
+    try {
+      const result = await request<CompanyVerification>(
+        "/api/sync/quickbooks/mappings/verify-company",
+        {
+          method: "POST",
+          body: JSON.stringify({ allowSampleCompany: config.allowSampleCompany }),
+        }
+      );
+      setCompany(result);
+      setConfigNotice(`Verified QuickBooks company: ${result.companyName || "Unnamed company"}. Sales can now use the saved company identity.`);
+    } catch (error) {
+      setConfigError(error instanceof Error ? error.message : "Unable to verify the QuickBooks company.");
+    } finally {
+      setCompanyLoading(false);
+    }
+  }
+
+  async function saveInventoryAdjustmentAccount(listId: string | null) {
+    setInventoryAccountSaving(true);
+    setConfigError("");
+    setConfigNotice("");
+    try {
+      const saved = await request<{
+        inventoryAdjustmentAccountListId: string | null;
+        pendingInventoryAdjustments: number;
+        syncedInventoryAdjustments: number;
+      }>(
+        "/api/sync/quickbooks/mappings/inventory-adjustment-account",
+        {
+          method: "PATCH",
+          body: JSON.stringify({ listId }),
+        }
+      );
+      setConfig(current => ({
+        ...current,
+        inventoryAdjustmentAccountListId:
+          saved.inventoryAdjustmentAccountListId || null,
+      }));
+      const verified = await request<MappingConfig>(
+        "/api/sync/quickbooks/mappings/config"
+      );
+      if (
+        verified.inventoryAdjustmentAccountListId !==
+        saved.inventoryAdjustmentAccountListId
+      ) {
+        throw new Error(
+          "The account was not persisted in the backend mapping configuration."
+        );
+      }
+      setConfigNotice(
+        listId
+          ? saved.syncedInventoryAdjustments > 0
+            ? `Inventory-adjustment account saved. Synced ${saved.syncedInventoryAdjustments} pending inventory adjustment${saved.syncedInventoryAdjustments === 1 ? "" : "s"} to QuickBooks.`
+            : saved.pendingInventoryAdjustments > 0
+              ? "Inventory-adjustment account saved. Pending inventory adjustments could not be synced; they will remain retryable."
+              : "Inventory-adjustment account saved."
+          : "Inventory-adjustment account mapping cleared."
+      );
+    } catch (error) {
+      setConfigError(error instanceof Error ? error.message : "Unable to save the inventory-adjustment account.");
+    } finally {
+      setInventoryAccountSaving(false);
+    }
+  }
+
   async function saveConfiguration(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setConfigSaving(true);
     setConfigError("");
     setConfigNotice("");
     try {
+      await request<{ inventoryAdjustmentAccountListId: string | null }>(
+        "/api/sync/quickbooks/mappings/inventory-adjustment-account",
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            listId: config.inventoryAdjustmentAccountListId,
+          }),
+        }
+      );
       const data = await request<MappingConfig>("/api/sync/quickbooks/mappings/config", {
         method: "PATCH",
         body: JSON.stringify(config),
       });
       setConfig(data);
-      setConfigNotice("QuickBooks mappings saved. Paid sales can post as receipts; credit-sale invoices are posted automatically.");
+      setConfigNotice("QuickBooks mappings saved. Paid sales, credit-sale invoices, and expense checks use the configured accounts.");
     } catch (error) {
       setConfigError(error instanceof Error ? error.message : "Unable to save QuickBooks mappings.");
     } finally {
@@ -687,15 +810,37 @@ export default function QuickBooksMappingSettings() {
     <div className="admin-panel-heading qb-mapping-heading">
       <div>
         <h3>QuickBooks Desktop mapping setup</h3>
-        <p>Browse QuickBooks lists, manage customer/item mappings, and configure inventory adjustments. Sales receipts, invoices, vendor bills, and payment posting are not connected yet.</p>
+        <p>Browse QuickBooks lists and configure customer, inventory, sales, expense, and payment mappings.</p>
       </div>
       <button className="button button-outline" type="button" onClick={loadCatalogs} disabled={catalogLoading}>
         {catalogLoading ? "LOADING LISTS…" : catalogs ? "REFRESH QUICKBOOKS LISTS" : "LOAD QUICKBOOKS LISTS"}
       </button>
     </div>
 
-    {preferences?.multiCurrencyEnabled === false && <div className="qb-mapping-warning" role="status">
-      QuickBooks multi-currency is disabled. A home-currency reference was not returned; sales, invoice, and payment posting remain disabled until currency handling is confirmed.
+    <div className="qb-company-verification">
+      <div>
+        <span>QuickBooks company</span>
+        <strong>{company?.companyName || "Company not verified"}</strong>
+        {company?.legalCompanyName && <small>{company.legalCompanyName}</small>}
+      </div>
+      <label className="qb-sample-mode">
+        <input
+          type="checkbox"
+          checked={config.allowSampleCompany}
+          onChange={event => setConfig(current => ({
+            ...current,
+            allowSampleCompany: event.target.checked,
+          }))}
+        />
+        <span>Allow sample company testing</span>
+      </label>
+      <button className="button button-blue" type="button" onClick={() => void verifyCompany()} disabled={companyLoading}>
+        {companyLoading ? "VERIFYING…" : company?.companyVerified ? "REVERIFY COMPANY" : "VERIFY & SAVE COMPANY"}
+      </button>
+    </div>
+
+    {preferences?.multiCurrencyEnabled === false && <div className="qb-mapping-status" role="status">
+      QuickBooks multi-currency is disabled. This POS is operating in <strong>RWF single-currency mode</strong>; sales and payment posting can continue.
     </div>}
     {preferences?.multiCurrencyEnabled && !preferences.homeCurrencyReferenceAvailable && <div className="qb-mapping-warning" role="status">
       QuickBooks did not return a home-currency reference. Sales, invoice, and payment posting remain disabled until currency handling is confirmed.
@@ -1099,15 +1244,48 @@ export default function QuickBooksMappingSettings() {
         </select></label>
       </section>
       <section className="qb-ar-mapping">
-        <label><span>Inventory adjustment account</span><select disabled={!catalogs} value={config.inventoryAdjustmentAccountListId || ""} onChange={event => setConfig(current => ({
-          ...current,
-          inventoryAdjustmentAccountListId: event.target.value || null,
-        }))}>
+        <label><span>Inventory adjustment account</span><select disabled={!catalogs || inventoryAccountSaving} value={config.inventoryAdjustmentAccountListId || ""} onChange={event => {
+          const listId = event.target.value || null;
+          setConfig(current => ({
+            ...current,
+            inventoryAdjustmentAccountListId: listId,
+          }));
+        }}>
           <option value="">Not selected</option>
           {config.inventoryAdjustmentAccountListId &&
             !adjustmentAccounts.some(account => account.listId === config.inventoryAdjustmentAccountListId) &&
             <option value={config.inventoryAdjustmentAccountListId}>Unavailable account · {config.inventoryAdjustmentAccountListId}</option>}
           {adjustmentAccounts.map(item => <option value={item.listId} key={item.listId}>{optionLabel(item)} · {item.type.replace(/^at/, "")}</option>)}
+        </select></label>
+        <button
+          type="button"
+          className="button button-blue"
+          disabled={!catalogs || inventoryAccountSaving || !config.inventoryAdjustmentAccountListId}
+          onClick={() => void saveInventoryAdjustmentAccount(config.inventoryAdjustmentAccountListId)}
+        >
+          {inventoryAccountSaving ? "SAVING ACCOUNT…" : "SAVE INVENTORY ACCOUNT"}
+        </button>
+      </section>
+      <section className="qb-ar-mapping">
+        <label><span>Expense bank or credit account</span><select disabled={!catalogs} value={config.expenseBankAccountListId || ""} onChange={event => setConfig(current => ({
+          ...current,
+          expenseBankAccountListId: event.target.value || null,
+        }))}>
+          <option value="">Not selected</option>
+          {config.expenseBankAccountListId &&
+            !depositAccounts.some(account => account.listId === config.expenseBankAccountListId) &&
+            <option value={config.expenseBankAccountListId}>Unavailable account · {config.expenseBankAccountListId}</option>}
+          {depositAccounts.map(item => <option value={item.listId} key={item.listId}>{optionLabel(item)} · {item.type.replace(/^at/, "")}</option>)}
+        </select></label>
+        <label><span>Expense category account</span><select disabled={!catalogs} value={config.expenseAccountListId || ""} onChange={event => setConfig(current => ({
+          ...current,
+          expenseAccountListId: event.target.value || null,
+        }))}>
+          <option value="">Not selected</option>
+          {config.expenseAccountListId &&
+            !expenseAccounts.some(account => account.listId === config.expenseAccountListId) &&
+            <option value={config.expenseAccountListId}>Unavailable account · {config.expenseAccountListId}</option>}
+          {expenseAccounts.map(item => <option value={item.listId} key={item.listId}>{optionLabel(item)} · {item.type.replace(/^at/, "")}</option>)}
         </select></label>
       </section>
       <button className="button button-blue" type="submit" disabled={configLoading || configSaving || !catalogs}>

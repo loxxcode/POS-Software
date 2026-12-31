@@ -21,6 +21,92 @@ namespace LibraryPos.QuickBooksBridge
     {
         private const string ApplicationName = "Library POS QuickBooks Bridge";
 
+        internal static QuickBooksMasterDataResult AddInventoryItem(
+            string sdkCountry,
+            string name,
+            double salesPrice,
+            double purchaseCost,
+            string barcode,
+            string incomeAccountListId,
+            string cogsAccountListId,
+            string assetAccountListId
+        )
+        {
+            QBSessionManagerClass manager = null;
+            IMsgSetRequest requestSet = null;
+            IAttributesRqSet requestAttributes = null;
+            IItemInventoryAdd itemAdd = null;
+            IMsgSetResponse responseSet = null;
+            IResponseList responseList = null;
+            IResponse response = null;
+            IItemInventoryRet item = null;
+            IQBIDType listId = null;
+            IQBStringType returnedName = null;
+            bool connectionOpened = false;
+            bool sessionBegun = false;
+
+            try
+            {
+                short majorVersion;
+                short minorVersion;
+                manager = OpenSession(sdkCountry, out connectionOpened, out sessionBegun, out majorVersion, out minorVersion);
+                requestSet = CreateRequestSet(manager, sdkCountry, majorVersion, minorVersion, out requestAttributes);
+                itemAdd = requestSet.AppendItemInventoryAddRq();
+                itemAdd.Name.SetValue(name);
+                itemAdd.IsActive.SetValue(true);
+                itemAdd.SalesDesc.SetValue(name);
+                itemAdd.SalesPrice.SetValue(salesPrice);
+                itemAdd.PurchaseDesc.SetValue(name);
+                itemAdd.PurchaseCost.SetValue(purchaseCost);
+                if (!String.IsNullOrWhiteSpace(incomeAccountListId))
+                {
+                    itemAdd.IncomeAccountRef.ListID.SetValue(incomeAccountListId);
+                }
+                if (!String.IsNullOrWhiteSpace(cogsAccountListId))
+                {
+                    itemAdd.COGSAccountRef.ListID.SetValue(cogsAccountListId);
+                }
+                if (!String.IsNullOrWhiteSpace(assetAccountListId))
+                {
+                    itemAdd.AssetAccountRef.ListID.SetValue(assetAccountListId);
+                }
+                if (!String.IsNullOrWhiteSpace(barcode))
+                {
+                    itemAdd.ManufacturerPartNumber.SetValue(barcode);
+                }
+
+                responseSet = manager.DoRequests(requestSet);
+                responseList = responseSet.ResponseList;
+                response = RequireOneResponse(responseList, "ITEM_ADD_RESPONSE_INVALID");
+                item = response.Detail as IItemInventoryRet;
+                if (response.StatusCode != 0 || item == null)
+                {
+                    throw ResponseFailure(response, "ITEM_ADD_FAILED");
+                }
+
+                listId = item.ListID;
+                returnedName = item.Name;
+                return new QuickBooksMasterDataResult(
+                    RequiredValue(listId, "ListID"),
+                    OptionalValue(returnedName) ?? name
+                );
+            }
+            catch (QuickBooksBridgeException)
+            {
+                throw;
+            }
+            catch (COMException error)
+            {
+                throw ComFailure(error);
+            }
+            finally
+            {
+                QuickBooksBridgeException cleanupError = CloseSession(manager, connectionOpened, sessionBegun);
+                ReleaseAll(returnedName, listId, item, response, responseList, responseSet, itemAdd, requestAttributes, requestSet, manager);
+                if (cleanupError != null) throw cleanupError;
+            }
+        }
+
         internal static QuickBooksMasterDataResult AddCustomer(
             string sdkCountry,
             string name,
@@ -223,7 +309,8 @@ namespace LibraryPos.QuickBooksBridge
             string sdkCountry,
             string listIdValue,
             string name,
-            double salesPriceValue
+            double salesPriceValue,
+            bool? isActiveValue = null
         )
         {
             QBSessionManagerClass manager = null;
@@ -288,6 +375,7 @@ namespace LibraryPos.QuickBooksBridge
                     itemMod.EditSequence.SetValue(RequiredValue(editSequence, "EditSequence"));
                     itemMod.Name.SetValue(name);
                     itemMod.SalesPrice.SetValue(salesPriceValue);
+                    if (isActiveValue.HasValue) itemMod.IsActive.SetValue(isActiveValue.Value);
                 }
                 else if (item.ortype == ENORItemRet.orirItemInventoryAssemblyRet)
                 {
@@ -298,6 +386,7 @@ namespace LibraryPos.QuickBooksBridge
                     itemMod.EditSequence.SetValue(RequiredValue(editSequence, "EditSequence"));
                     itemMod.Name.SetValue(name);
                     itemMod.SalesPrice.SetValue(salesPriceValue);
+                    if (isActiveValue.HasValue) itemMod.IsActive.SetValue(isActiveValue.Value);
                 }
                 else
                 {

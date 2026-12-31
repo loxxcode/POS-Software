@@ -136,7 +136,7 @@ namespace LibraryPos.QuickBooksBridge
                 WriteJson(
                     response,
                     200,
-                    "{\"success\":true,\"operations\":[\"companyQuery\",\"preferencesQuery\",\"catalogsQuery\",\"customerAdd\",\"customerMod\",\"inventoryItemMod\",\"inventoryAdjustmentAdd\",\"salesReceiptAdd\",\"invoiceAdd\"],\"salesReceiptsEnabled\":true,\"invoicesEnabled\":true,\"transactionWritesEnabled\":true,\"quickBooksDeleteEnabled\":false}"
+                    "{\"success\":true,\"operations\":[\"companyQuery\",\"preferencesQuery\",\"catalogsQuery\",\"customerAdd\",\"customerMod\",\"inventoryItemAdd\",\"inventoryItemMod\",\"inventoryAdjustmentAdd\",\"salesReceiptAdd\",\"invoiceAdd\",\"expenseCheckAdd\"],\"salesReceiptsEnabled\":true,\"invoicesEnabled\":true,\"expenseChecksEnabled\":true,\"transactionWritesEnabled\":true,\"quickBooksDeleteEnabled\":false}"
                 );
                 return;
             }
@@ -229,6 +229,36 @@ namespace LibraryPos.QuickBooksBridge
                     OptionalString(values, "address", 205)
                 );
             }
+            else if (method == "POST" && path == "/quickbooks/items")
+            {
+                string name = RequiredString(values, "name", 31);
+                double salesPrice = RequiredNumber(values, "salesPrice");
+                if (salesPrice < 0 || salesPrice > 1000000000)
+                {
+                    WriteJson(response, 400, Failure("INVALID_SALES_PRICE", "salesPrice must be a non-negative amount."));
+                    return;
+                }
+                double purchaseCost = 0;
+                if (values.ContainsKey("purchaseCost"))
+                {
+                    purchaseCost = RequiredNumber(values, "purchaseCost");
+                    if (purchaseCost < 0 || purchaseCost > 1000000000)
+                    {
+                        WriteJson(response, 400, Failure("INVALID_PURCHASE_COST", "purchaseCost must be a non-negative amount."));
+                        return;
+                    }
+                }
+                result = QuickBooksMasterData.AddInventoryItem(
+                    _sdkCountry,
+                    name,
+                    salesPrice,
+                    purchaseCost,
+                    OptionalString(values, "barcode", 31),
+                    OptionalString(values, "incomeAccountListId", 100),
+                    OptionalString(values, "cogsAccountListId", 100),
+                    OptionalString(values, "assetAccountListId", 100)
+                );
+            }
             else if (method == "PATCH" && path.StartsWith("/quickbooks/customers/", StringComparison.Ordinal))
             {
                 string listId = DecodeListId(path, "/quickbooks/customers/");
@@ -251,7 +281,22 @@ namespace LibraryPos.QuickBooksBridge
                     WriteJson(response, 400, Failure("INVALID_SALES_PRICE", "salesPrice must be a non-negative amount."));
                     return;
                 }
-                result = QuickBooksMasterData.UpdateInventoryItem(_sdkCountry, listId, name, salesPrice);
+                bool? isActive = null;
+                if (values.ContainsKey("isActive"))
+                {
+                    object raw;
+                    values.TryGetValue("isActive", out raw);
+                    if (raw is bool)
+                    {
+                        isActive = (bool)raw;
+                    }
+                    else
+                    {
+                        WriteJson(response, 400, Failure("INVALID_IS_ACTIVE", "isActive must be a boolean."));
+                        return;
+                    }
+                }
+                result = QuickBooksMasterData.UpdateInventoryItem(_sdkCountry, listId, name, salesPrice, isActive);
             }
             else if (method == "POST" && path == "/quickbooks/inventory/adjust")
             {
@@ -300,6 +345,20 @@ namespace LibraryPos.QuickBooksBridge
                     ",\"customerListId\":\"" + Program.EscapeJson(transaction.CustomerListId) +
                     "\",\"memo\":\"" + Program.EscapeJson(transaction.Memo) +
                     "\",\"existing\":" + (transaction.Existing ? "true" : "false") + "}}"
+                );
+                return;
+            }
+            else if (method == "POST" && path == "/quickbooks/expenses")
+            {
+                QuickBooksExpenseTransactionResult transaction = QuickBooksExpenseTransaction.Execute(_sdkCountry, values);
+                WriteJson(
+                    response,
+                    200,
+                    "{\"success\":true,\"data\":{\"txnId\":\"" + Program.EscapeJson(transaction.TxnId) +
+                    "\",\"txnNumber\":" + (transaction.TxnNumber == null
+                        ? "null"
+                        : "\"" + Program.EscapeJson(transaction.TxnNumber) + "\"") +
+                    ",\"refNumber\":\"" + Program.EscapeJson(transaction.RefNumber) + "\"}}"
                 );
                 return;
             }

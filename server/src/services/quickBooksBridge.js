@@ -200,10 +200,28 @@ export async function updateQuickBooksCustomer(listId, customer) {
   return response.data;
 }
 
+export async function createQuickBooksItem(item) {
+  const response = await requestBridge("/quickbooks/items", {
+    method: "POST",
+    body: item,
+    timeoutMs: 20000,
+  });
+  return response.data;
+}
+
 export async function updateQuickBooksItem(listId, item) {
   const response = await requestBridge(`/quickbooks/items/${encodeURIComponent(listId)}`, {
     method: "PATCH",
     body: item,
+    timeoutMs: 20000,
+  });
+  return response.data;
+}
+
+export async function createQuickBooksExpense(expense) {
+  const response = await requestBridge("/quickbooks/expenses", {
+    method: "POST",
+    body: expense,
     timeoutMs: 20000,
   });
   return response.data;

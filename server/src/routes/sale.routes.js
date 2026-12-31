@@ -218,7 +218,7 @@ router.post("/", async (req, res, next) => {
     });
 
     let quickBooksSyncError = null;
-    if (saleType === "credit") {
+    if (createdSale) {
       try {
         await syncSaleToQuickBooks(createdSale._id);
       } catch (error) {
@@ -235,7 +235,9 @@ router.post("/", async (req, res, next) => {
         ? createdSale.quickBooksStatus === "synced"
           ? "Credit sale recorded and its QuickBooks invoice was saved."
           : `Credit sale recorded; QuickBooks invoice sync needs attention${quickBooksSyncError ? `: ${quickBooksSyncError}` : "."}`
-        : "Sale recorded; QuickBooks sync is pending",
+        : createdSale.quickBooksStatus === "synced"
+          ? "Sale recorded and its QuickBooks sales receipt was saved."
+          : `Sale recorded; QuickBooks sales receipt sync needs attention${quickBooksSyncError ? `: ${quickBooksSyncError}` : "."}`,
       data: createdSale,
     });
   } catch (error) {

@@ -8,7 +8,7 @@ import QuickBooksMappingSettings from "./QuickBooksMappingSettings";
 import QuickBooksWorkspace from "./QuickBooksWorkspace";
 import { buildMtnMomoPaymentPayload } from "./payment";
 
-type Screen = "Dashboard" | "Inventory" | "Sales" | "Proformas" | "Discount" | "Customer" | "Request" | "Report" | "Users" | "Organizations" | "Transactions" | "Financial Overview" | "Audit Logs" | "Settings" | "QuickBooks" | "Notifications" | "Profile" | "Chart of Accounts" | "Income" | "Expenses" | "Journal Entries" | "Invoices" | "Bank Reconciliation" | "Financial Statements" | "Transaction Review" | "Approvals" | "Budgets" | "Audit & Compliance" | "Cash Flow" | "Activity Logs";
+type Screen = "Dashboard" | "Inventory" | "Sales" | "Proformas" | "Discount" | "Customer" | "Request" | "Report" | "Users" | "Organizations" | "Transactions" | "Financial Overview" | "Audit Logs" | "Settings" | "QuickBooks" | "Notifications" | "Profile" | "Chart of Accounts" | "Income" | "Expenses" | "Journal Entries" | "Invoices" | "Bank Reconciliation" | "Financial Statements" | "Transaction Review" | "Approvals" | "Budgets" | "Audit & Compliance" | "Cash Flow";
 type Role = "cashier" | "accountant" | "daf" | "administration";
 type UserSession = { role: Role; name: string; email: string };
 type StaffRole = Exclude<Role, "administration">;
@@ -30,16 +30,25 @@ type AdminSettings = {
   approvalDiscountPercent: number | null;
   updatedAt?: string;
 };
-type Product = { id: string; code: string; name: string; barcode: string; unit: string; purchase: number; margin: number; price: number; vat: number | null; category: string; origin: string; quantity: number; quickBooksItemListId?: string | null };
+type Product = { id: string; code: string; name: string; barcode: string; unit: string; purchase: number; margin: number; price: number; vat: number | null; category: string; origin: string; quantity: number; quickBooksItemListId: string | null };
 type InventoryApiProduct = { _id: string; sku: string; name: string; barcode?: string; unit?: string; taxRate?: number | null; category?: string; origin?: string; stockQty: number; sellingPrice: number; costPrice?: number; quickBooksItemListId?: string | null };
 type QuickBooksInventoryItem = { listId: string; name: string; type: string; quantityOnHand: number | null; salesPrice: number | null };
 type QuickBooksInventoryData = { items: QuickBooksInventoryItem[]; truncated: boolean };
+type QuickBooksCustomer = { listId: string; name: string; email: string; phone: string; address?: string };
 type Customer = { id: string; name: string; email: string; phone: string; tin: string; credit: number; address: string; quickBooksListId: string | null };
 type Discount = { id: string; customerId: string | null; customer: string; product: string; reason: string; percent: number; start: string; end: string };
 type Request = { id: string; date: string; createdAt: string; status: string; items: string; operator: string };
 type CustomerApiDocument = { _id: string; name: string; email: string; phone: string; tin: string; credit: number; address: string; quickBooksListId?: string | null };
 type DiscountApiDocument = { _id: string; customerId: string | null; customerName: string; product: string; reason?: string; title?: string; percent?: number; start: string; end: string };
 type RequestApiDocument = { _id: string; createdAt: string; status: string; items: string; operator: string };
+type Expense = { id: string; title: string; category: string; amount: number; expenseDate: string; paymentMethod: string; note: string; recordedBy: string; createdAt: string; quickBooksTxnId?: string | null; quickBooksStatus?: "synced" | "failed" | "pending" | "outcome_unknown" };
+type ExpenseApiDocument = { _id: string; title: string; category: string; amount: number; expenseDate: string; paymentMethod: string; note?: string; recordedBy: string; createdAt: string; quickBooksTxnId?: string | null; quickBooksStatus?: Expense["quickBooksStatus"] };
+type Budget = { id: string; category: string; period: string; amount: number; createdBy: string };
+type BudgetApiDocument = { _id: string; category: string; period: string; amount: number; createdBy: string };
+type RestockSpend = { logId: string; productId: string; productName: string; category: string; quantity: number; amount: number; date: string; period: string; reason: string };
+type ChartAccount = { listId: string; name: string; fullName: string | null; type: string };
+type JournalEntry = { id: string; date: string; reference: string; description: string; debit: number; credit: number; debitAccount: string; creditAccount: string; source: string; syncStatus: string };
+type BankReconciliation = { _id: string; statementDate: string; accountName: string; openingBalance: number; closingBalance: number; recordedMovement: number; reconciledAmount: number; difference: number; status: string; note: string; recordedBy: string; createdAt: string };
 type CustomerPayment = { id: string; createdAt: string; amount: number; paymentMethod: string; balanceBefore: number; balanceAfter: number; receivedBy: string };
 type CustomerPaymentApiDocument = { _id: string; createdAt: string; amount: number; paymentMethod: string; balanceBefore: number; balanceAfter: number; receivedBy: string };
 type SaleLineItem = { productId: string; sku: string; name: string; quantity: number; unitPrice: number; lineTotal: number; discountAmount?: number; taxRate?: number; taxAmount?: number };
@@ -70,6 +79,7 @@ const navItems: NavigationItem[] = [
   { label: "Customer", screen: "Customer", icon: "♙" },
   { label: "Discount", screen: "Discount", icon: "%" },
   { label: "Request", screen: "Request", icon: "▣" },
+  { label: "Expenses", screen: "Expenses", icon: "↘" },
   { label: "Report", screen: "Report", icon: "▥" },
   { label: "Logout", screen: "Logout", icon: "↪" },
 ];
@@ -80,6 +90,7 @@ const adminNavItems: NavigationItem[] = [
   // { label: "Organizations", screen: "Organizations", icon: "⌂" },
   { label: "Transactions", screen: "Transactions", icon: "▧" },
   { label: "Proformas", screen: "Proformas", icon: "▢" },
+  { label: "Expenses", screen: "Expenses", icon: "↘" },
   { label: "Reports", screen: "Report", icon: "▥" },
   { label: "QuickBooks", screen: "QuickBooks", icon: "▣" },
   // { label: "Audit Logs", screen: "Audit Logs", icon: "▤" },
@@ -105,19 +116,19 @@ const dafNavItems: NavigationItem[] = [
   { label: "Financial Overview", screen: "Financial Overview", icon: "◫" },
   { label: "Transaction Review", screen: "Transaction Review", icon: "▧" },
   { label: "Approvals", screen: "Approvals", icon: "✓" },
+  { label: "Expenses", screen: "Expenses", icon: "↘" },
   { label: "Proformas", screen: "Proformas", icon: "▢" },
   { label: "Budgets", screen: "Budgets", icon: "▤" },
   { label: "Financial Statements", screen: "Financial Statements", icon: "▥" },
   { label: "Audit & Compliance", screen: "Audit & Compliance", icon: "▣" },
   { label: "Cash Flow", screen: "Cash Flow", icon: "↔" },
   { label: "Reports", screen: "Report", icon: "▥" },
-  { label: "Activity Logs", screen: "Activity Logs", icon: "◷" },
   { label: "Profile", screen: "Profile", icon: "♙" },
 ];
 
 const reportTypes = [
   "Daily Sales Summary", "Detailed Sales", "Sales by Product", "Sales by Category",
-  "Stock Requests", "Inventory On Hand", "Low Stock", "Out of Stock",
+  "Stock Requests", "Expenses", "Inventory On Hand", "Low Stock", "Out of Stock",
 ];
 type ReportData = {
   headers: string[];
@@ -168,7 +179,6 @@ const screenSubtitles: Record<Screen, string> = {
   Budgets: "Review planned budgets and spending limits.",
   "Audit & Compliance": "Review audit evidence and compliance controls.",
   "Cash Flow": "Review cash receipts, payments, and balances.",
-  "Activity Logs": "Review recorded user and system activity.",
 };
 const money = (value: number) => `RWF ${Math.round(value).toLocaleString("en-US")}`;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -224,6 +234,28 @@ function isQuickBooksInventoryData(value: unknown): value is QuickBooksInventory
       (item.quantityOnHand === null || typeof item.quantityOnHand === "number") &&
       (item.salesPrice === null || typeof item.salesPrice === "number")
     );
+}
+function isQuickBooksCustomer(value: unknown): value is QuickBooksCustomer {
+  return isRecord(value) &&
+    typeof value.listId === "string" &&
+    typeof value.name === "string" &&
+    typeof value.email === "string" &&
+    typeof value.phone === "string" &&
+    (value.address === undefined || typeof value.address === "string");
+}
+async function fetchQuickBooksCustomers(): Promise<QuickBooksCustomer[]> {
+  const response = await fetch(`${apiBaseUrl}/api/customers/quickbooks`, { credentials: "include" });
+  const result: unknown = await response.json();
+  if (!response.ok) {
+    const message = isRecord(result) && typeof result.message === "string"
+      ? result.message
+      : "Unable to load QuickBooks customers.";
+    throw new Error(message);
+  }
+  if (!isRecord(result) || !Array.isArray(result.data) || !result.data.every(isQuickBooksCustomer)) {
+    throw new Error("The QuickBooks customer response was invalid.");
+  }
+  return result.data;
 }
 async function fetchInventoryProducts(): Promise<Product[]> {
   const response = await fetch(`${apiBaseUrl}/api/inventory`, { credentials: "include" });
@@ -303,6 +335,30 @@ function toRequest(document: RequestApiDocument): Request {
     operator: document.operator,
   };
 }
+function toExpense(document: ExpenseApiDocument): Expense {
+  return {
+    id: document._id,
+    title: document.title,
+    category: document.category,
+    amount: document.amount,
+    expenseDate: document.expenseDate,
+    paymentMethod: document.paymentMethod,
+    note: document.note || "",
+    recordedBy: document.recordedBy,
+    createdAt: document.createdAt,
+    quickBooksTxnId: document.quickBooksTxnId || null,
+    quickBooksStatus: document.quickBooksStatus,
+  };
+}
+function toBudget(document: BudgetApiDocument): Budget {
+  return {
+    id: document._id,
+    category: document.category,
+    period: document.period,
+    amount: document.amount,
+    createdBy: document.createdBy,
+  };
+}
 function toSale(document: SaleApiDocument): Sale {
   const createdAt = new Date(document.createdAt);
   return {
@@ -354,21 +410,39 @@ export default function Home() {
   const [quickBooksInventory, setQuickBooksInventory] = useState<QuickBooksInventoryData | null>(null);
   const [quickBooksInventoryLoading, setQuickBooksInventoryLoading] = useState(false);
   const [quickBooksInventoryError, setQuickBooksInventoryError] = useState("");
-  const [quickBooksProductImporting, setQuickBooksProductImporting] = useState(false);
+  const [quickBooksAdjustmentAccountConfigured, setQuickBooksAdjustmentAccountConfigured] = useState<boolean | null>(null);
+  const [quickBooksCustomers, setQuickBooksCustomers] = useState<QuickBooksCustomer[]>([]);
+  const [quickBooksCustomersLoading, setQuickBooksCustomersLoading] = useState(false);
+  const [quickBooksCustomersError, setQuickBooksCustomersError] = useState("");
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [discounts, setDiscounts] = useState<Discount[]>([]);
   const [editingDiscountId, setEditingDiscountId] = useState<string | null>(null);
   const [requests, setRequests] = useState<Request[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [budgets, setBudgets] = useState<Budget[]>([]);
+  const [restockSpending, setRestockSpending] = useState<RestockSpend[]>([]);
+  const [chartAccounts, setChartAccounts] = useState<ChartAccount[]>([]);
+  const [chartMappings, setChartMappings] = useState<Record<string, string | null>>({});
+  const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
+  const [bankReconciliations, setBankReconciliations] = useState<BankReconciliation[]>([]);
+  const [expenseQuery, setExpenseQuery] = useState("");
+  const [expenseCategoryFilter, setExpenseCategoryFilter] = useState("All categories");
+  const [editingBudgetId, setEditingBudgetId] = useState<string | null>(null);
   const [sales, setSales] = useState<Sale[]>([]);
   const [salesRefreshKey, setSalesRefreshKey] = useState(0);
   const [salesLoading, setSalesLoading] = useState(false);
+  const [saleQuery, setSaleQuery] = useState("");
+  const [salePaymentFilter, setSalePaymentFilter] = useState("All payments");
+  const [saleStatusFilter, setSaleStatusFilter] = useState("All statuses");
+  const [salesPage, setSalesPage] = useState(1);
+  const [salesPageSize, setSalesPageSize] = useState(20);
   const [saleSaving, setSaleSaving] = useState(false);
   const [quickBooksSaleSyncing, setQuickBooksSaleSyncing] = useState<string | null>(null);
   const [businessSaving, setBusinessSaving] = useState(false);
   const [saleError, setSaleError] = useState("");
   const [paymentQrOpen, setPaymentQrOpen] = useState(false);
   const [printSale, setPrintSale] = useState<Sale | null>(null);
-  const [modal, setModal] = useState<"product" | "adjust" | "customer" | "discount" | "request" | "sale" | "credit-payment" | "user" | "organization" | null>(null);
+  const [modal, setModal] = useState<"product" | "adjust" | "customer" | "discount" | "request" | "expense" | "budget" | "reconciliation" | "sale" | "credit-payment" | "user" | "organization" | null>(null);
   const [message, setMessage] = useState("");
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [organizationsLoading, setOrganizationsLoading] = useState(false);
@@ -387,11 +461,17 @@ export default function Home() {
   const [settingsError, setSettingsError] = useState("");
   const [productQuery, setProductQuery] = useState("");
   const [inventoryCategory, setInventoryCategory] = useState("Stock family");
+  const [inventoryPage, setInventoryPage] = useState(1);
+  const [inventoryPageSize, setInventoryPageSize] = useState(20);
   const [customerQuery, setCustomerQuery] = useState("");
+  const [customerSourceFilter, setCustomerSourceFilter] = useState<"All" | "QuickBooks" | "POS only">("All");
   const [reportType, setReportType] = useState("");
   const [reportStartDate, setReportStartDate] = useState(today());
   const [reportEndDate, setReportEndDate] = useState(today());
   const [requestStatusFilter, setRequestStatusFilter] = useState("All statuses");
+  const [requestQuery, setRequestQuery] = useState("");
+  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
+  const [editingRequestId, setEditingRequestId] = useState<string | null>(null);
   const [saleDate, setSaleDate] = useState(today());
   const [selectedSaleReceipt, setSelectedSaleReceipt] = useState<string | null>(null);
   const [cart, setCart] = useState<Record<string, number>>({});
@@ -406,6 +486,8 @@ export default function Home() {
   const [editingCustomer, setEditingCustomer] = useState<string | null>(null);
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [selectedCustomer, setSelectedCustomer] = useState<string | null>(null);
+  const [selectedQuickBooksItemListId, setSelectedQuickBooksItemListId] = useState<string | null>(null);
+  const [editingQuickBooksItemListId, setEditingQuickBooksItemListId] = useState<string | null>(null);
   const refreshQuickBooksInventory = useCallback(async () => {
     setQuickBooksInventoryLoading(true);
     setQuickBooksInventoryError("");
@@ -419,48 +501,18 @@ export default function Home() {
       setQuickBooksInventoryLoading(false);
     }
   }, []);
-
-  async function importQuickBooksProducts() {
-    setQuickBooksProductImporting(true);
-    setQuickBooksInventoryError("");
+  const refreshQuickBooksCustomers = useCallback(async () => {
+    setQuickBooksCustomersLoading(true);
+    setQuickBooksCustomersError("");
     try {
-      const response = await fetch(`${apiBaseUrl}/api/sync/quickbooks/products/import`, {
-        method: "POST",
-        credentials: "include",
-      });
-      const result: unknown = await response.json();
-      if (!isRecord(result)) throw new Error("The QuickBooks product import response was invalid.");
-      if (!response.ok) {
-        throw new Error(typeof result.message === "string" ? result.message : "Unable to import QuickBooks products.");
-      }
-      if (
-        !isRecord(result.data) ||
-        typeof result.data.imported !== "number" ||
-        !Number.isSafeInteger(result.data.imported) ||
-        typeof result.data.alreadyImported !== "number" ||
-        !Number.isSafeInteger(result.data.alreadyImported) ||
-        !isRecord(result.data.skipped)
-      ) {
-        throw new Error("The QuickBooks product import response was invalid.");
-      }
-      setProducts(await fetchInventoryProducts());
-      await refreshQuickBooksInventory();
-      const skipped = Object.values(result.data.skipped).reduce(
-        (total: number, count) => total + (typeof count === "number" ? count : 0),
-        0
-      );
-      setMessage(
-        `Imported ${result.data.imported} QuickBooks product${result.data.imported === 1 ? "" : "s"}; ` +
-        `${result.data.alreadyImported} already linked; ${skipped} unsupported item${skipped === 1 ? "" : "s"} skipped.`
-      );
+      setQuickBooksCustomers(await fetchQuickBooksCustomers());
     } catch (error) {
-      setQuickBooksInventoryError(
-        error instanceof Error ? error.message : "Unable to import QuickBooks products."
-      );
+      setQuickBooksCustomers([]);
+      setQuickBooksCustomersError(error instanceof Error ? error.message : "Unable to load QuickBooks customers.");
     } finally {
-      setQuickBooksProductImporting(false);
+      setQuickBooksCustomersLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -525,10 +577,10 @@ export default function Home() {
   }, [session?.role, organizationsRefreshKey]);
 
   useEffect(() => {
-    if (session?.role !== "administration") return;
+    if (!["administration", "daf"].includes(session?.role || "")) return;
     let active = true;
     setAuditEventsLoading(true);
-    fetch(`${apiBaseUrl}/api/admin/audit-logs?limit=500`, { credentials: "include" })
+    fetch(`${apiBaseUrl}/api/audit-logs?limit=500`, { credentials: "include" })
       .then(async response => {
         const result = await response.json();
         if (!response.ok) throw new Error(result.message || "Unable to load audit logs.");
@@ -580,6 +632,55 @@ export default function Home() {
   }, [session?.email]);
 
   useEffect(() => {
+    if (!session || !["administration", "daf"].includes(session.role)) return;
+    let active = true;
+    Promise.all([
+      fetch(`${apiBaseUrl}/api/budgets`, { credentials: "include" }),
+      fetch(`${apiBaseUrl}/api/inventory/restock-summary`, { credentials: "include" }),
+    ])
+      .then(async ([budgetResponse, restockResponse]) => {
+        const budgetResult = await budgetResponse.json();
+        const restockResult = await restockResponse.json();
+        if (!budgetResponse.ok) throw new Error(budgetResult.message || "Unable to load budgets.");
+        if (!restockResponse.ok) throw new Error(restockResult.message || "Unable to load restock spending.");
+        if (Array.isArray(budgetResult.data) && active) setBudgets(budgetResult.data.map((budget: BudgetApiDocument) => toBudget(budget)));
+        if (Array.isArray(restockResult.data) && active) setRestockSpending(restockResult.data);
+      })
+      .catch(error => {
+        if (active) setMessage(error instanceof Error ? error.message : "Unable to load budgets.");
+      });
+    return () => { active = false; };
+  }, [session?.email, session?.role]);
+
+  useEffect(() => {
+    if (!session || !["accountant", "administration", "daf"].includes(session.role)) return;
+    let active = true;
+    Promise.all([
+      fetch(`${apiBaseUrl}/api/accounting/chart-of-accounts`, { credentials: "include" }),
+      fetch(`${apiBaseUrl}/api/accounting/journal-entries`, { credentials: "include" }),
+      fetch(`${apiBaseUrl}/api/accounting/bank-reconciliations`, { credentials: "include" }),
+    ])
+      .then(async ([chartResponse, journalResponse, reconciliationResponse]) => {
+        const chartResult = await chartResponse.json();
+        const journalResult = await journalResponse.json();
+        const reconciliationResult = await reconciliationResponse.json();
+        if (!chartResponse.ok) throw new Error(chartResult.message || "Unable to load chart of accounts.");
+        if (!journalResponse.ok) throw new Error(journalResult.message || "Unable to load journal entries.");
+        if (!reconciliationResponse.ok) throw new Error(reconciliationResult.message || "Unable to load reconciliations.");
+        if (active) {
+          setChartAccounts(Array.isArray(chartResult.data?.accounts) ? chartResult.data.accounts : []);
+          setChartMappings(chartResult.data?.mappings || {});
+          setJournalEntries(Array.isArray(journalResult.data) ? journalResult.data : []);
+          setBankReconciliations(Array.isArray(reconciliationResult.data) ? reconciliationResult.data : []);
+        }
+      })
+      .catch(error => {
+        if (active) setMessage(error instanceof Error ? error.message : "Unable to load accounting records.");
+      });
+    return () => { active = false; };
+  }, [session?.email, session?.role, salesRefreshKey]);
+
+  useEffect(() => {
     if (!session || screen !== "Inventory") return;
     void refreshQuickBooksInventory();
   }, [session?.email, screen, refreshQuickBooksInventory]);
@@ -611,8 +712,27 @@ export default function Home() {
       .finally(() => {
         if (active) setInventoryLoading(false);
       });
+    void refreshQuickBooksInventory();
+    void refreshQuickBooksCustomers();
+    fetch(`${apiBaseUrl}/api/sync/quickbooks/mappings/config`, { credentials: "include" })
+      .then(async response => {
+        const result = await response.json();
+        if (!response.ok) {
+          if (active) setQuickBooksAdjustmentAccountConfigured(null);
+          return;
+        }
+        if (active) {
+          setQuickBooksAdjustmentAccountConfigured(
+            typeof result.data?.inventoryAdjustmentAccountListId === "string" &&
+            result.data.inventoryAdjustmentAccountListId.length > 0
+          );
+        }
+      })
+      .catch(() => {
+        if (active) setQuickBooksAdjustmentAccountConfigured(null);
+      });
     return () => { active = false; };
-  }, [session?.email]);
+  }, [session?.email, refreshQuickBooksInventory, refreshQuickBooksCustomers]);
 
   useEffect(() => {
     if (!session) return;
@@ -622,12 +742,14 @@ export default function Home() {
       fetchBusinessData<CustomerApiDocument>("customers"),
       fetchBusinessData<DiscountApiDocument>("discounts"),
       fetchBusinessData<RequestApiDocument>("requests"),
+      fetchBusinessData<ExpenseApiDocument>("expenses"),
     ])
-      .then(([customerData, discountData, requestData]) => {
+      .then(([customerData, discountData, requestData, expenseData]) => {
         if (!active) return;
         setCustomers(customerData.map(toCustomer));
         setDiscounts(discountData.map(toDiscount));
         setRequests(requestData.map(toRequest));
+        setExpenses(expenseData.map(toExpense));
       })
       .catch(error => {
         if (active) setMessage(error instanceof Error ? error.message : "Unable to load customer, discount, and request data.");
@@ -890,23 +1012,27 @@ export default function Home() {
   }
 
   const filteredProducts = useMemo(() => products.filter(product =>
+    Boolean(product.quickBooksItemListId) &&
     (inventoryCategory === "Stock family" || product.category === inventoryCategory) &&
     `${product.code} ${product.name} ${product.barcode}`.toLowerCase().includes(productQuery.toLowerCase())
   ), [inventoryCategory, products, productQuery]);
-  const quickBooksItemsByListId = useMemo(
-    () => new Map((quickBooksInventory?.items || []).map(item => [item.listId, item])),
-    [quickBooksInventory]
-  );
-  const productsByQuickBooksListId = useMemo(() => {
-    const mappedProducts = new Map<string, Product>();
-    for (const product of products) {
-      if (product.quickBooksItemListId) {
-        mappedProducts.set(product.quickBooksItemListId, product);
-      }
-    }
-    return mappedProducts;
-  }, [products]);
+  const filteredQuickBooksProducts = useMemo(() => (quickBooksInventory?.items || []).filter(item =>
+    (inventoryCategory === "Stock family" ||
+      products.find(product => product.quickBooksItemListId === item.listId)?.category === inventoryCategory) &&
+    `${item.name} ${item.listId}`.toLowerCase().includes(productQuery.toLowerCase())
+  ), [inventoryCategory, products, quickBooksInventory, productQuery]);
+  const inventoryPageCount = Math.max(1, Math.ceil(filteredQuickBooksProducts.length / inventoryPageSize));
+  const pagedQuickBooksProducts = useMemo(() => {
+    const startIndex = (inventoryPage - 1) * inventoryPageSize;
+    return filteredQuickBooksProducts.slice(startIndex, startIndex + inventoryPageSize);
+  }, [filteredQuickBooksProducts, inventoryPage, inventoryPageSize]);
+  useEffect(() => {
+    setInventoryPage(current => Math.min(current, inventoryPageCount));
+  }, [inventoryPageCount]);
   const selectedInventoryProduct = filteredProducts.find(product => product.id === selectedProductId) || null;
+  const selectedQuickBooksProduct = (quickBooksInventory?.items || []).find(
+    item => item.listId === selectedQuickBooksItemListId
+  ) || null;
   const adjustmentProduct = products.find(product => product.id === editingProduct) || null;
   const adjustmentReason = form.adjustmentReason || "correction";
   const adjustmentQuantity = form.quantity?.trim() ? Number(form.quantity) : null;
@@ -925,9 +1051,48 @@ export default function Home() {
     : adjustmentQuantity !== null && (adjustmentReason === "damage" || adjustmentReason === "loss") && adjustmentProduct && adjustmentQuantity > adjustmentProduct.quantity
       ? "The quantity removed cannot exceed current stock."
       : "";
-  const filteredCustomers = useMemo(() => customers.filter(customer =>
-    `${customer.name} ${customer.email} ${customer.phone}`.toLowerCase().includes(customerQuery.toLowerCase())
-  ), [customers, customerQuery]);
+  const quickBooksDisplayCustomers = useMemo<Customer[]>(() => {
+    const posByListId = new Map(
+      customers
+        .filter(customer => customer.quickBooksListId)
+        .map(customer => [customer.quickBooksListId as string, customer])
+    );
+    const merged = customers.map(customer => {
+      if (!customer.quickBooksListId) return customer;
+      const live = quickBooksCustomers.find(candidate => candidate.listId === customer.quickBooksListId);
+      return live ? {
+        ...customer,
+        name: live.name,
+        email: live.email || customer.email,
+        phone: live.phone || customer.phone,
+        address: live.address || customer.address,
+      } : customer;
+    });
+
+    for (const live of quickBooksCustomers) {
+      if (!posByListId.has(live.listId)) {
+        merged.push({
+          id: `quickbooks:${live.listId}`,
+          name: live.name,
+          email: live.email,
+          phone: live.phone,
+          tin: "",
+          credit: 0,
+          address: live.address || "",
+          quickBooksListId: live.listId,
+        });
+      }
+    }
+    return merged;
+  }, [customers, quickBooksCustomers]);
+  const filteredCustomers = useMemo(() => quickBooksDisplayCustomers.filter(customer => {
+    const matchesQuery = `${customer.name} ${customer.email} ${customer.phone} ${customer.address} ${customer.tin}`
+      .toLowerCase()
+      .includes(customerQuery.trim().toLowerCase());
+    const matchesSource = customerSourceFilter === "All"
+      || (customerSourceFilter === "QuickBooks" ? Boolean(customer.quickBooksListId) : !customer.quickBooksListId);
+    return matchesQuery && matchesSource;
+  }), [quickBooksDisplayCustomers, customerQuery, customerSourceFilter]);
   const filteredUsers = useMemo(() => users.filter(user =>
     `${user.email} ${roleNames[user.role]}`.toLowerCase().includes(userQuery.toLowerCase())
   ), [users, userQuery]);
@@ -1001,7 +1166,26 @@ export default function Home() {
   const todaysRevenue = todaysSales.reduce((sum, sale) => sum + sale.total, 0);
   const pendingRequests = requests.filter(request => request.status === "Pending").length;
   const selectedDateSales = sales.filter(sale => sale.date === saleDate);
-  const visibleSales = selectedDateSales;
+  const filteredSales = selectedDateSales.filter(sale =>
+    (salePaymentFilter === "All payments" ||
+      sale.paymentMethod.toLowerCase().replaceAll("_", " ") === salePaymentFilter.toLowerCase()) &&
+    (saleStatusFilter === "All statuses" ||
+      (saleStatusFilter === "Paid" && sale.paymentStatus !== "unpaid" && sale.credit === 0) ||
+      (saleStatusFilter === "Credit" && sale.credit > 0) ||
+      (saleStatusFilter === "QuickBooks synced" && sale.quickBooksStatus === "synced") ||
+      (saleStatusFilter === "Needs sync" && sale.quickBooksStatus !== "synced")) &&
+    `${sale.receiptNumber} ${sale.customer} ${sale.customerPhone} ${sale.paymentMethod}`
+      .toLowerCase()
+      .includes(saleQuery.trim().toLowerCase())
+  );
+  const salesPageCount = Math.max(1, Math.ceil(filteredSales.length / salesPageSize));
+  const visibleSales = filteredSales.slice(
+    (salesPage - 1) * salesPageSize,
+    salesPage * salesPageSize
+  );
+  useEffect(() => {
+    setSalesPage(current => Math.min(current, salesPageCount));
+  }, [salesPageCount]);
   const selectedSale = visibleSales.find(sale => sale.receiptNumber === selectedSaleReceipt) || null;
   const selectedDateRevenue = selectedDateSales.reduce((sum, sale) => sum + sale.total, 0);
   const selectedDateCredit = selectedDateSales.reduce((sum, sale) => sum + sale.credit, 0);
@@ -1011,7 +1195,7 @@ export default function Home() {
     right.createdAt.localeCompare(left.createdAt)
   ).slice(0, 5);
   const reportUsesDateRange = [
-    "Daily Sales Summary", "Detailed Sales", "Sales by Product", "Sales by Category", "Stock Requests",
+    "Daily Sales Summary", "Detailed Sales", "Sales by Product", "Sales by Category", "Stock Requests", "Expenses",
   ].includes(reportType);
   const reportDateRangeInvalid = reportUsesDateRange && reportStartDate > reportEndDate;
   const reportData = useMemo<ReportData | null>(() => {
@@ -1019,6 +1203,9 @@ export default function Home() {
 
     const rangedSales = sales.filter(sale => sale.date >= reportStartDate && sale.date <= reportEndDate);
     const rangedRequests = requests.filter(request => request.date >= reportStartDate && request.date <= reportEndDate);
+    const rangedExpenses = expenses.filter(expense =>
+      expense.expenseDate >= reportStartDate && expense.expenseDate <= reportEndDate
+    );
     const unitsSold = rangedSales.reduce(
       (total, sale) => total + sale.lineItems.reduce((lineTotal, item) => lineTotal + item.quantity, 0),
       0
@@ -1126,6 +1313,28 @@ export default function Home() {
       };
     }
 
+    if (reportType === "Expenses") {
+      const total = rangedExpenses.reduce((sum, expense) => sum + expense.amount, 0);
+      const quickBooksSynced = rangedExpenses.filter(expense => expense.quickBooksStatus === "synced").length;
+      return {
+        headers: ["DATE", "EXPENSE", "CATEGORY", "PAYMENT", "AMOUNT", "QUICKBOOKS"],
+        rows: rangedExpenses.map(expense => [
+          expense.expenseDate,
+          expense.title,
+          expense.category,
+          expense.paymentMethod.replace("_", " "),
+          money(expense.amount),
+          expense.quickBooksTxnId ? "Synced" : "Not synced",
+        ]),
+        metrics: [
+          { label: "Expense total", value: money(total), detail: "Recorded in date range" },
+          { label: "Records", value: String(rangedExpenses.length), detail: "Expense entries" },
+          { label: "QuickBooks synced", value: String(quickBooksSynced), detail: "Confirmed accounting checks" },
+        ],
+        emptyMessage: "No expenses were recorded in this date range.",
+      };
+    }
+
     const inventoryRows = reportType === "Low Stock"
       ? products.filter(product => product.quantity > 0 && product.quantity <= adminSettings.lowStockThreshold)
       : reportType === "Out of Stock"
@@ -1152,10 +1361,25 @@ export default function Home() {
           ? "No products are currently out of stock."
           : "No inventory products are available.",
     };
-  }, [adminSettings.lowStockThreshold, products, reportEndDate, reportStartDate, reportType, requests, sales]);
-  const filteredRequests = requests.filter(request =>
-    requestStatusFilter === "All statuses" || request.status === requestStatusFilter
+  }, [adminSettings.lowStockThreshold, expenses, products, reportEndDate, reportStartDate, reportType, requests, sales]);
+  const filteredRequests = requests.filter(request => {
+    const matchesStatus = requestStatusFilter === "All statuses" || request.status === requestStatusFilter;
+    const matchesQuery = `${request.items} ${request.operator} ${request.date}`
+      .toLowerCase()
+      .includes(requestQuery.trim().toLowerCase());
+    return matchesStatus && matchesQuery;
+  });
+  const expenseCategories = useMemo(
+    () => ["All categories", ...Array.from(new Set(expenses.map(expense => expense.category))).sort()],
+    [expenses]
   );
+  const filteredExpenses = useMemo(() => expenses.filter(expense => {
+    const matchesCategory = expenseCategoryFilter === "All categories" || expense.category === expenseCategoryFilter;
+    const matchesQuery = `${expense.title} ${expense.category} ${expense.note} ${expense.recordedBy}`
+      .toLowerCase()
+      .includes(expenseQuery.trim().toLowerCase());
+    return matchesCategory && matchesQuery;
+  }), [expenses, expenseCategoryFilter, expenseQuery]);
   const dashboardSubtitle = session?.role === "cashier"
     ? "Checkout, recent transactions, and stock alerts."
     : session?.role === "accountant"
@@ -1180,28 +1404,46 @@ export default function Home() {
   }
 
   function openModal(kind: typeof modal, values: Record<string, string> = {}) {
-    setForm(kind === "sale" ? { paymentMethod: "mobile_money", ...values } : values);
+    setForm(kind === "sale" ? { paymentMethod: "cash", ...values } : values);
     setEditingProductDetails(null);
+    setEditingQuickBooksItemListId(null);
     setEditingDiscountId(null);
     if (kind === "sale") {
       setSaleError("");
       setPaymentQrOpen(false);
+      setCart({});
+      saleRequestId.current = null;
     }
     if (kind === "user") {
       setUserFormError("");
       setEditingUserId(null);
     }
+    if (kind === "request") setEditingRequestId(null);
+    if (kind === "budget") setEditingBudgetId(null);
     setEditingProduct(kind === "adjust" && values.id ? values.id : null);
     if (kind === "customer") setEditingCustomer(null);
+    if (kind === "customer" || kind === "sale") {
+      void refreshQuickBooksCustomers();
+    }
+    if (kind === "product" || kind === "sale") {
+      void refreshQuickBooksInventory();
+    }
     setModal(kind);
     setMessage("");
   }
 
   function closeModal() {
     setModal(null);
+    setCart({});
+    setSaleError("");
+    setPaymentQrOpen(false);
+    saleRequestId.current = null;
     setEditingProduct(null);
     setEditingProductDetails(null);
+    setEditingQuickBooksItemListId(null);
     setEditingDiscountId(null);
+    setEditingRequestId(null);
+    setEditingBudgetId(null);
     setInventoryError("");
   }
 
@@ -1233,6 +1475,72 @@ export default function Home() {
     setMessage("");
   }
 
+  async function removeInventoryProduct() {
+    if (!selectedInventoryProduct) return;
+    if (!window.confirm(`Deactivate QuickBooks-backed product "${selectedInventoryProduct.name}"?`)) return;
+    setInventorySaving(true);
+    setInventoryError("");
+    try {
+      const response = await fetch(`${apiBaseUrl}/api/products/${encodeURIComponent(selectedInventoryProduct.id)}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "Unable to remove the QuickBooks product.");
+      setProducts(current => current.filter(product => product.id !== selectedInventoryProduct.id));
+      setSelectedProductId(null);
+      setMessage(`${selectedInventoryProduct.name} removed from POS and QuickBooks.`);
+    } catch (error) {
+      setInventoryError(error instanceof Error ? error.message : "Unable to remove the product.");
+    } finally {
+      setInventorySaving(false);
+    }
+  }
+
+  function openQuickBooksProductEditor(item: QuickBooksInventoryItem) {
+    const mappedProduct = products.find(product => product.quickBooksItemListId === item.listId);
+    setForm({
+      code: mappedProduct?.code || `QB-${item.listId}`,
+      name: item.name,
+      barcode: mappedProduct?.barcode === "—" ? "" : mappedProduct?.barcode || "",
+      unit: mappedProduct?.unit || "unit",
+      taxRate: mappedProduct?.vat === null || mappedProduct?.vat === undefined ? "" : String(mappedProduct.vat),
+      purchase: mappedProduct ? String(mappedProduct.purchase) : "0",
+      price: item.salesPrice === null ? "0" : String(item.salesPrice),
+      category: mappedProduct?.category || "General",
+      origin: mappedProduct?.origin || "Local",
+      quantity: String(item.quantityOnHand ?? mappedProduct?.quantity ?? 0),
+    });
+    setEditingQuickBooksItemListId(item.listId);
+    setEditingProductDetails(mappedProduct?.id || null);
+    setInventoryError("");
+    setModal("product");
+  }
+
+  async function removeQuickBooksProduct(item: QuickBooksInventoryItem) {
+    if (!window.confirm(`Deactivate QuickBooks product "${item.name}"?`)) return;
+    setInventorySaving(true);
+    setInventoryError("");
+    try {
+      const response = await fetch(`${apiBaseUrl}/api/inventory/quickbooks/${encodeURIComponent(item.listId)}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: item.name, salesPrice: item.salesPrice || 0, isActive: false }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "Unable to deactivate the QuickBooks product.");
+      await refreshQuickBooksInventory();
+      if (result.data?.mappedPosProductId) setProducts(await fetchInventoryProducts());
+      setSelectedQuickBooksItemListId(null);
+      setMessage(`${item.name} deactivated in QuickBooks.`);
+    } catch (error) {
+      setInventoryError(error instanceof Error ? error.message : "Unable to deactivate the product.");
+    } finally {
+      setInventorySaving(false);
+    }
+  }
+
   async function saveProduct() {
     const name = form.name?.trim() || "";
     const code = form.code?.trim() || "";
@@ -1257,6 +1565,33 @@ export default function Home() {
     setInventoryError("");
     setInventorySaving(true);
     try {
+      if (editingQuickBooksItemListId !== null) {
+        const response = await fetch(`${apiBaseUrl}/api/inventory/quickbooks/${encodeURIComponent(editingQuickBooksItemListId)}`, {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name,
+            salesPrice: price,
+            isActive: true,
+            barcode: form.barcode?.trim() || "",
+            unit: form.unit?.trim() || "unit",
+            category: form.category?.trim() || "General",
+            origin: form.origin?.trim() || "Local",
+            costPrice: purchase,
+            taxRate,
+          }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || "Unable to update the QuickBooks product.");
+        await refreshQuickBooksInventory();
+        setProducts(await fetchInventoryProducts());
+        setMessage(`QuickBooks product ${name} updated.`);
+        setModal(null);
+        setEditingQuickBooksItemListId(null);
+        setEditingProductDetails(null);
+        return;
+      }
       if (editingProduct !== null) {
         const product = products.find(item => item.id === editingProduct);
         if (!product) throw new Error("Select a valid product to adjust.");
@@ -1290,6 +1625,14 @@ export default function Home() {
         });
         const result = await response.json();
         if (!response.ok) {
+          if (result.data?.stockAfter !== undefined) {
+            setProducts(await fetchInventoryProducts());
+          }
+          if (result.code === "QUICKBOOKS_INVENTORY_ACCOUNT_REQUIRED" ||
+              result.code === "QUICKBOOKS_INVENTORY_SYNC_FAILED" ||
+              result.detail) {
+            throw new Error(result.detail || result.message || "Inventory changed in POS but QuickBooks synchronization failed.");
+          }
           if (response.status === 409) {
             setProducts(await fetchInventoryProducts());
             throw new Error(result.message || "Stock changed while you were adjusting it. Inventory has been refreshed.");
@@ -1299,6 +1642,10 @@ export default function Home() {
         setProducts(current => current.map(item => item.id === editingProduct
           ? { ...item, quantity: result.data.stockAfter }
           : item));
+        await Promise.all([
+          refreshQuickBooksInventory(),
+          fetchInventoryProducts().then(updatedProducts => setProducts(updatedProducts)),
+        ]);
         setMessage(`${product.name}: stock changed by ${change > 0 ? "+" : ""}${change} and is now ${result.data.stockAfter}.`);
       } else {
         const isEditing = editingProductDetails !== null;
@@ -1326,7 +1673,12 @@ export default function Home() {
           ? current.map(item => item.id === savedProduct.id ? savedProduct : item)
           : [...current, savedProduct]).sort((a, b) => a.name.localeCompare(b.name)));
         setSelectedProductId(savedProduct.id);
-        if (isEditing && savedProduct.quickBooksItemListId) {
+        if (!isEditing) {
+          setInventoryCategory("Stock family");
+          setProductQuery("");
+          setInventoryPage(1);
+          await refreshQuickBooksInventory();
+        } else {
           await refreshQuickBooksInventory();
         }
         setMessage(isEditing ? `${savedProduct.name} updated.` : "Product added.");
@@ -1355,6 +1707,7 @@ export default function Home() {
           tin: form.tin?.trim() || "",
           credit: Number(form.credit) || 0,
           address: form.address?.trim() || "",
+          quickBooksListId: form.quickBooksListId || null,
         }),
       });
       const result = await response.json();
@@ -1435,19 +1788,153 @@ export default function Home() {
     if (!form.items?.trim()) { setMessage("Enter the requested items."); return; }
     setBusinessSaving(true);
     try {
-      const response = await fetch(`${apiBaseUrl}/api/requests`, {
-        method: "POST",
+      const response = await fetch(`${apiBaseUrl}/api/requests${editingRequestId ? `/${encodeURIComponent(editingRequestId)}` : ""}`, {
+        method: editingRequestId ? "PATCH" : "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ items: form.items.trim() }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || "Unable to save request.");
-      setRequests(current => [toRequest(result.data), ...current]);
+      const savedRequest = toRequest(result.data);
+      setRequests(current => editingRequestId
+        ? current.map(request => request.id === editingRequestId ? savedRequest : request)
+        : [savedRequest, ...current]);
+      setSelectedRequestId(savedRequest.id);
+      setEditingRequestId(null);
       setModal(null);
-      setMessage("Request added.");
+      setMessage(editingRequestId ? "Pending request updated." : "Request added.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to save request.");
+    } finally {
+      setBusinessSaving(false);
+    }
+  }
+
+  async function saveExpense() {
+    const amount = Number(form.amount);
+    if (!form.title?.trim() || !form.category?.trim() || !Number.isFinite(amount) || amount <= 0) {
+      setMessage("Enter an expense title, category, and valid amount.");
+      return;
+    }
+    setBusinessSaving(true);
+    try {
+      const response = await fetch(`${apiBaseUrl}/api/expenses`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: form.title.trim(),
+          category: form.category.trim(),
+          amount,
+          expenseDate: form.expenseDate || today(),
+          paymentMethod: form.paymentMethod || "cash",
+          note: form.note?.trim() || "",
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "Unable to save expense.");
+      const savedExpense = toExpense(result.data);
+      setExpenses(current => [savedExpense, ...current]);
+      setModal(null);
+      setMessage("Expense added.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to save expense.");
+    } finally {
+      setBusinessSaving(false);
+    }
+  }
+
+  async function saveBudget() {
+    const amount = Number(form.amount);
+    if (!form.category?.trim() || !/^\d{4}-\d{2}$/.test(form.period || "") || !Number.isFinite(amount) || amount < 0) {
+      setMessage("Enter a valid budget category, month, and amount.");
+      return;
+    }
+    setBusinessSaving(true);
+    try {
+      const response = await fetch(`${apiBaseUrl}/api/budgets${editingBudgetId ? `/${encodeURIComponent(editingBudgetId)}` : ""}`, {
+        method: editingBudgetId ? "PATCH" : "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category: form.category.trim(),
+          period: form.period,
+          amount,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "Unable to save budget.");
+      const savedBudget = toBudget(result.data);
+      setBudgets(current => editingBudgetId
+        ? current.map(budget => budget.id === editingBudgetId ? savedBudget : budget)
+        : [savedBudget, ...current]);
+      setEditingBudgetId(null);
+      setModal(null);
+      setMessage(editingBudgetId ? "Budget updated." : "Budget added.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to save budget.");
+    } finally {
+      setBusinessSaving(false);
+    }
+  }
+
+  async function removeBudget(budget: Budget) {
+    setBusinessSaving(true);
+    try {
+      const response = await fetch(`${apiBaseUrl}/api/budgets/${encodeURIComponent(budget.id)}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "Unable to remove budget.");
+      setBudgets(current => current.filter(item => item.id !== budget.id));
+      setMessage("Budget removed.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to remove budget.");
+    } finally {
+      setBusinessSaving(false);
+    }
+  }
+
+  async function saveBankReconciliation() {
+    const openingBalance = Number(form.openingBalance);
+    const closingBalance = Number(form.closingBalance);
+    const recordedMovement = Number(form.recordedMovement);
+    const reconciledAmount = Number(form.reconciledAmount);
+    if (
+      !form.statementDate ||
+      !Number.isFinite(openingBalance) || openingBalance < 0 ||
+      !Number.isFinite(closingBalance) || closingBalance < 0 ||
+      !Number.isFinite(recordedMovement) ||
+      !Number.isFinite(reconciledAmount)
+    ) {
+      setMessage("Enter valid opening, closing, recorded movement, and reconciled amounts.");
+      return;
+    }
+    setBusinessSaving(true);
+    try {
+      const response = await fetch(`${apiBaseUrl}/api/accounting/bank-reconciliations`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          statementDate: form.statementDate,
+          accountName: form.accountName || "Bank account",
+          openingBalance,
+          closingBalance,
+          recordedMovement,
+          reconciledAmount,
+          note: form.note || "",
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "Unable to save reconciliation.");
+      setBankReconciliations(current => [result.data, ...current]);
+      setModal(null);
+      setMessage("Bank reconciliation saved.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to save reconciliation.");
     } finally {
       setBusinessSaving(false);
     }
@@ -1640,14 +2127,19 @@ export default function Home() {
 
   function showMtnPaymentQr() {
     const itemCount = Object.values(cart).reduce((sum, quantity) => sum + quantity, 0);
+    const selectedSaleCustomer = form.customerId
+      ? customers.find(customer => customer.id === form.customerId)
+      : undefined;
+    const customerName = selectedSaleCustomer?.name.trim() || form.customerName?.trim() || "";
+    const customerPhone = form.customerPhone?.trim() || "";
     if (!itemCount) { setSaleError("Add at least one product before requesting payment."); return; }
     if (saleTotal <= 0) { setSaleError("The invoice total must be greater than zero to request payment."); return; }
     if (form.creditSale === "true" && !customers.some(customer => customer.id === form.customerId)) {
       setSaleError("Select a saved customer for this credit sale.");
       return;
     }
-    if (!form.customerName?.trim()) { setSaleError("Enter the customer name before requesting payment."); return; }
-    if (!/^[+()\d\s-]{7,30}$/.test(form.customerPhone?.trim() || "")) {
+    if (!customerName) { setSaleError("Enter the customer name before requesting payment."); return; }
+    if (!/^[+()\d\s-]{7,30}$/.test(customerPhone)) {
       setSaleError("Enter a valid customer phone number before requesting payment.");
       return;
     }
@@ -1674,11 +2166,12 @@ export default function Home() {
       return;
     }
     if (!customerName) { setSaleError("Enter the customer name."); return; }
-    if (
-      (!isCreditSale || paymentMethod === "mobile_money" || customerPhone) &&
-      !/^[+()\d\s-]{7,30}$/.test(customerPhone)
-    ) {
+    if (customerPhone && !/^[+()\d\s-]{7,30}$/.test(customerPhone)) {
       setSaleError("Enter a valid customer phone number.");
+      return;
+    }
+    if (paymentMethod === "mobile_money" && !customerPhone) {
+      setSaleError("Enter a customer phone number for mobile money.");
       return;
     }
 
@@ -1919,168 +2412,276 @@ export default function Home() {
             sales={selectedDateSales}
             onDateChange={setSaleDate}
           />}
-          {screen === "Chart of Accounts" && session?.role === "accountant" && <AdminInfoPage
-            workspace="ACCOUNTING"
-            title="Chart of Accounts"
-            description="Account codes and ledger categories are not configured in this POS prototype."
-            detail="Chart of accounts is not configured"
+          {screen === "Chart of Accounts" && session?.role === "accountant" && <AccountantChartOfAccounts
+            accounts={chartAccounts}
+            mappings={chartMappings}
           />}
-          {screen === "Expenses" && session?.role === "accountant" && <AdminInfoPage
-            workspace="ACCOUNTING"
-            title="Expenses"
-            description="Expense records and payment details are not connected to the application yet."
-            detail="Expense tracking is not configured"
+          {screen === "Expenses" && <section className="expense-page">
+            <div className="expense-toolbar">
+              <div>
+                <span className="section-label">Business expenses</span>
+                <p>Record and review operating costs.</p>
+              </div>
+              <div className="expense-search"><span>⌕</span><input aria-label="Search expenses" value={expenseQuery} onChange={event => setExpenseQuery(event.target.value)} placeholder="Search expenses" /></div>
+              <select aria-label="Filter expense categories" value={expenseCategoryFilter} onChange={event => setExpenseCategoryFilter(event.target.value)}>
+                {expenseCategories.map(category => <option key={category} value={category}>{category}</option>)}
+              </select>
+              <button className="button button-blue" onClick={() => openModal("expense", {
+                expenseDate: today(),
+                paymentMethod: "cash",
+              })}>＋ ADD EXPENSE</button>
+            </div>
+            <div className="expense-summary">
+              <div><span>Total expenses</span><strong>{money(expenses.reduce((total, expense) => total + expense.amount, 0))}</strong></div>
+              <div><span>Records</span><strong>{expenses.length}</strong></div>
+              <div><span>Filtered</span><strong>{filteredExpenses.length}</strong></div>
+            </div>
+            <Table headers={["DATE", "EXPENSE", "CATEGORY", "PAYMENT", "AMOUNT", "QUICKBOOKS", "RECORDED BY"]} className="expense-table">
+              {filteredExpenses.length
+                ? filteredExpenses.map(expense => <tr key={expense.id}>
+                    <td>{expense.expenseDate}</td>
+                    <td><strong>{expense.title}</strong>{expense.note ? <small className="expense-note">{expense.note}</small> : null}</td>
+                    <td>{expense.category}</td>
+                    <td>{expense.paymentMethod.replace("_", " ")}</td>
+                    <td>{money(expense.amount)}</td>
+                    <td><span className={expense.quickBooksTxnId ? "quickbooks-linked" : "quickbooks-pos-only"}>{expense.quickBooksTxnId ? "Synced" : "Not synced"}</span></td>
+                    <td>{expense.recordedBy}</td>
+                  </tr>)
+                : <tr><td className="empty-cell" colSpan={7}>{expenses.length ? "No expenses match this search or category." : "No expenses recorded yet."}</td></tr>}
+            </Table>
+          </section>}
+          {screen === "Journal Entries" && session?.role === "accountant" && <AccountantJournalEntries
+            entries={journalEntries}
+            saleDate={saleDate}
+            onDateChange={setSaleDate}
           />}
-          {screen === "Journal Entries" && session?.role === "accountant" && <AdminInfoPage
-            workspace="ACCOUNTING"
-            title="Journal Entries"
-            description="No general ledger or journal-entry records are connected to the application yet."
-            detail="Journal posting is not configured"
+          {screen === "Bank Reconciliation" && session?.role === "accountant" && <AccountantBankReconciliation
+            reconciliations={bankReconciliations}
+            accounts={chartAccounts}
+            sales={selectedDateSales}
+            expenses={expenses.filter(expense => expense.expenseDate === saleDate)}
+            saleDate={saleDate}
+            onDateChange={setSaleDate}
+            onAdd={() => openModal("reconciliation", {
+              statementDate: saleDate,
+              openingBalance: "",
+              closingBalance: "",
+              recordedMovement: String(
+                selectedDateSales.filter(sale => sale.paymentStatus !== "unpaid").reduce((sum, sale) => sum + sale.amountPaid, 0)
+                - expenses.filter(expense => expense.expenseDate === saleDate).reduce((sum, expense) => sum + expense.amount, 0)
+              ),
+              reconciledAmount: "",
+              accountName: "Bank account",
+              note: "",
+            })}
           />}
-          {screen === "Bank Reconciliation" && session?.role === "accountant" && <AdminInfoPage
+          {screen === "Financial Statements" && session?.role === "accountant" && <DafFinancialStatements
+            sales={sales}
+            expenses={expenses}
+            saleDate={saleDate}
+            onDateChange={setSaleDate}
             workspace="ACCOUNTING"
-            title="Bank Reconciliation"
-            description="Bank statements and reconciliation records are not connected to the application yet."
-            detail="Bank reconciliation is not configured"
-          />}
-          {screen === "Financial Statements" && session?.role === "accountant" && <AdminInfoPage
-            workspace="ACCOUNTING"
-            title="Financial Statements"
-            description="A balance sheet and income statement require configured accounts and recorded expenses."
-            detail="Financial statements are not available"
           />}
 
           {screen === "Inventory" && <>
+            <div className="inventory-summary">
+              <section><span>Inventory items</span><strong>{quickBooksInventoryLoading ? "…" : filteredQuickBooksProducts.length}</strong><small>QuickBooks catalog</small></section>
+              <section><span>In stock</span><strong>{quickBooksInventoryLoading ? "…" : filteredQuickBooksProducts.filter(item => (item.quantityOnHand ?? 0) > 0).length}</strong><small>Available items</small></section>
+              <section><span>Low stock</span><strong>{filteredQuickBooksProducts.filter(item => item.quantityOnHand !== null && item.quantityOnHand <= adminSettings.lowStockThreshold).length}</strong><small>{adminSettings.lowStockThreshold} units or fewer</small></section>
+              <section><span>QuickBooks sync</span><strong>{quickBooksAdjustmentAccountConfigured === false ? "Setup required" : quickBooksAdjustmentAccountConfigured ? "Configured" : "Checking"}</strong><small>Inventory adjustment account</small></section>
+            </div>
             <div className="inventory-toolbar">
-              <select aria-label="Shop"><option>{adminSettings.shopName}</option></select>
               <select aria-label="Stock family" value={inventoryCategory} onChange={event => {
                 setInventoryCategory(event.target.value);
                 setSelectedProductId(null);
+                setInventoryPage(1);
               }}><option>Stock family</option>{Array.from(new Set(products.map(product => product.category))).map(category => <option key={category}>{category}</option>)}</select>
               <div className="search-box"><span>⌕</span><input aria-label="Search inventory" placeholder="Search by code, name, or barcode" value={productQuery} onChange={event => {
                 setProductQuery(event.target.value);
                 setSelectedProductId(null);
+                setSelectedQuickBooksItemListId(null);
+                setInventoryPage(1);
               }} /></div>
-              <button className="button button-orange" disabled={!productQuery} onClick={() => {
-                setProductQuery("");
-                setSelectedProductId(null);
-              }}>Clear</button>
-              <button className="button button-rose" disabled={!selectedInventoryProduct} onClick={() => setSelectedProductId(null)}>Clear selection</button>
-              <button className="button button-muted" disabled={!selectedInventoryProduct} onClick={() => {
-                if (!selectedInventoryProduct) return;
-                openModal("adjust", {
-                  id: selectedInventoryProduct.id,
-                  name: selectedInventoryProduct.name,
-                  code: selectedInventoryProduct.code,
-                  price: String(selectedInventoryProduct.price),
-                  quantity: String(selectedInventoryProduct.quantity),
-                });
-              }}>Adjust selected</button>
-              <button className="button button-teal" disabled={!selectedInventoryProduct} onClick={() => {
-                if (selectedInventoryProduct) openProductEditor(selectedInventoryProduct);
+              <button className="button button-teal" disabled={!selectedQuickBooksProduct} onClick={() => {
+                if (selectedQuickBooksProduct &&
+                    ["inventory", "inventory_assembly"].includes(selectedQuickBooksProduct.type)) {
+                  openQuickBooksProductEditor(selectedQuickBooksProduct);
+                } else if (selectedQuickBooksProduct) {
+                  setInventoryError("Only QuickBooks inventory and inventory-assembly items can be edited.");
+                }
               }}>Edit selected</button>
-              <button className="button button-outline" disabled={quickBooksInventoryLoading} onClick={() => void refreshQuickBooksInventory()}>
-                {quickBooksInventoryLoading ? "LOADING QUICKBOOKS…" : "REFRESH QUICKBOOKS STOCK"}
+              <button className="button button-outline inventory-refresh" disabled={quickBooksInventoryLoading} onClick={() => void refreshQuickBooksInventory()} title="Refresh QuickBooks stock">
+                ↻
               </button>
-              {session?.role === "administration" && <button
-                className="button button-blue"
-                disabled={quickBooksProductImporting || quickBooksInventoryLoading}
-                onClick={() => void importQuickBooksProducts()}
-              >
-                {quickBooksProductImporting ? "IMPORTING QUICKBOOKS ITEMS…" : "IMPORT QB PRODUCTS"}
-              </button>}
-              <button className="button button-blue" onClick={() => openModal("product")}>＋ ADD</button>
+              <button className="button button-teal" disabled={inventorySaving} onClick={async () => {
+                if (quickBooksAdjustmentAccountConfigured === false) {
+                  setInventoryError("Configure an inventory-adjustment account under QuickBooks mapping settings before adding stock.");
+                  if (session?.role === "administration") setScreen("QuickBooks");
+                  return;
+                }
+                let mappedProduct = selectedQuickBooksProduct
+                  ? products.find(product => product.quickBooksItemListId === selectedQuickBooksProduct.listId)
+                  : null;
+
+                if (selectedQuickBooksProduct && !mappedProduct) {
+                  setInventorySaving(true);
+                  setInventoryError("");
+                  try {
+                    const response = await fetch(`${apiBaseUrl}/api/inventory/quickbooks/${encodeURIComponent(selectedQuickBooksProduct.listId)}`, {
+                      method: "PATCH",
+                      credentials: "include",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        name: selectedQuickBooksProduct.name,
+                        salesPrice: selectedQuickBooksProduct.salesPrice || 0,
+                        isActive: true,
+                        barcode: "",
+                        unit: "unit",
+                        category: "General",
+                        origin: "Local",
+                      }),
+                    });
+                    const result = await response.json();
+                    if (!response.ok) throw new Error(result.message || "Unable to prepare the selected QuickBooks item.");
+                    const updatedProducts = await fetchInventoryProducts();
+                    setProducts(updatedProducts);
+                    mappedProduct = updatedProducts.find(product => product.quickBooksItemListId === selectedQuickBooksProduct.listId) || null;
+                    if (!mappedProduct) throw new Error("The QuickBooks item was synchronized but could not be opened for stock adjustment.");
+                  } catch (error) {
+                    setInventoryError(error instanceof Error ? error.message : "Unable to prepare stock adjustment.");
+                    setInventorySaving(false);
+                    return;
+                  } finally {
+                    setInventorySaving(false);
+                  }
+                }
+
+                openModal("adjust", {
+                  ...(mappedProduct ? {
+                    id: mappedProduct.id,
+                    name: mappedProduct.name,
+                    code: mappedProduct.code,
+                    price: String(mappedProduct.price),
+                  } : {}),
+                  adjustmentReason: "restock",
+                  quantity: "",
+                  adjustmentNote: "",
+                });
+              }}>＋ ADD STOCK</button>
+              <button className="button button-blue" onClick={() => openModal("product")}>＋ ADD PRODUCT</button>
             </div>
             {inventoryError && <p className="inventory-error" role="alert">{inventoryError}</p>}
             {quickBooksInventoryError && <p className="inventory-error" role="alert">{quickBooksInventoryError}</p>}
-            <p className="hint">
-              Import adds only QuickBooks inventory and assembly items to the POS, using QB-&lt;ListID&gt; as the SKU when creating products. Re-imports preserve existing POS product details and stock. QuickBooks on-hand values remain read-only until an adjustment account is configured.
-              {quickBooksInventory?.truncated ? " The QuickBooks item list is truncated at 1,000 items." : ""}
-            </p>
-            <p className="hint">Select a row to edit product details or adjust its stock.</p>
-            <Table headers={["CODE", "NAME", "PURCHASE C...", "MARGIN %", "SALE PRICE", "VAT", "CATEGORY", "ORIGIN", "POS QTY", "QB ITEM", "QB PRICE", "QB ON HAND"]}>
-              {inventoryLoading && <tr><td colSpan={12}>Loading inventory…</td></tr>}
-              {!inventoryLoading && !inventoryError && filteredProducts.length === 0 && <tr><td colSpan={12}>{products.length ? "No products match your search." : "No products in inventory yet."}</td></tr>}
-              {filteredProducts.map(product => {
-                const quickBooksItem = product.quickBooksItemListId
-                  ? quickBooksItemsByListId.get(product.quickBooksItemListId)
-                  : undefined;
+            {quickBooksAdjustmentAccountConfigured === false && <p className="inventory-error" role="alert">
+              QuickBooks inventory adjustment is blocked: select an inventory-adjustment account under Settings → QuickBooks mapping setup, load the QuickBooks lists, then save mappings.
+            </p>}
+            <p className="hint">QuickBooks inventory and inventory-assembly items · Select a row to edit or add stock</p>
+            <Table headers={["QUICKBOOKS ITEM", "TYPE", "QB PRICE", "QB ON HAND"]}>
+              {quickBooksInventoryLoading && <tr><td colSpan={4}>Loading QuickBooks inventory…</td></tr>}
+              {!quickBooksInventoryLoading && pagedQuickBooksProducts.length === 0 && <tr><td colSpan={4}>No QuickBooks products match this view.</td></tr>}
+              {pagedQuickBooksProducts.map(item => {
+                const selected = selectedQuickBooksItemListId === item.listId;
                 return <tr
-                  key={product.id}
-                  className={`${selectedProductId === product.id ? "row-selected " : ""}inventory-row-selectable`}
-                  aria-selected={selectedProductId === product.id}
+                  key={item.listId}
+                  className={`${selected ? "row-selected " : ""}inventory-row-selectable`}
+                  aria-selected={selected}
                   tabIndex={0}
-                  onClick={() => setSelectedProductId(product.id)}
+                  onClick={() => setSelectedQuickBooksItemListId(item.listId)}
                   onKeyDown={event => {
                     if (event.key === "Enter" || event.key === " ") {
                       event.preventDefault();
-                      setSelectedProductId(product.id);
+                      setSelectedQuickBooksItemListId(item.listId);
                     }
                   }}
                 >
-                  <td>{product.code}</td><td>{product.name}</td><td>{money(product.purchase)}</td>
-                  <td>{product.margin}%</td><td>{money(product.price)}</td><td>{product.vat === null ? "Not configured" : `${product.vat}%`}</td><td>{product.category}</td><td>{product.origin}</td><td>{product.quantity}</td>
-                  <td>{quickBooksItem?.name || (product.quickBooksItemListId ? "Linked item unavailable" : "Not linked")}</td>
-                  <td>{quickBooksItem?.salesPrice === null || quickBooksItem?.salesPrice === undefined ? "—" : money(quickBooksItem.salesPrice)}</td>
-                  <td>{quickBooksItem?.quantityOnHand === null || quickBooksItem?.quantityOnHand === undefined ? "—" : quickBooksItem.quantityOnHand}</td>
+                  <td>{item.name}</td>
+                  <td>{item.type.replaceAll("_", " ")}</td>
+                  <td>{item.salesPrice === null ? "—" : money(item.salesPrice)}</td>
+                  <td>
+                    {item.quantityOnHand === null
+                      ? "—"
+                      : <span className={`stock-level ${item.quantityOnHand <= 0 ? "stock-out" : item.quantityOnHand <= adminSettings.lowStockThreshold ? "stock-low" : "stock-ok"}`}>
+                        {item.quantityOnHand.toLocaleString()}
+                      </span>}
+                  </td>
                 </tr>;
               })}
             </Table>
-            <div className="table-footer"><span>Page 1 of 1</span><span>Item per page &nbsp; <select aria-label="Items per page"><option>20</option><option>50</option><option>100</option></select></span></div>
-            <section className="quickbooks-inventory-catalog">
-              <h3>QuickBooks Desktop item catalog</h3>
-              <p className="hint">Active QuickBooks items are listed below. Import inventory and assembly items to make them available in POS checkout. Quantity changes are not yet sent to QuickBooks.</p>
-              <Table headers={["QUICKBOOKS ITEM", "TYPE", "QB PRICE", "QB ON HAND", "POS PRODUCT"]}>
-                {quickBooksInventoryLoading && !quickBooksInventory && <tr><td colSpan={5}>Loading QuickBooks items…</td></tr>}
-                {!quickBooksInventoryLoading && quickBooksInventory?.items.length === 0 && <tr><td colSpan={5}>No QuickBooks items were returned.</td></tr>}
-                {quickBooksInventory?.items.map(item => {
-                  const mappedProduct = productsByQuickBooksListId.get(item.listId);
-                  return <tr key={item.listId}>
-                    <td>{item.name}</td>
-                    <td>{item.type.replaceAll("_", " ")}</td>
-                    <td>{item.salesPrice === null ? "—" : money(item.salesPrice)}</td>
-                    <td>{item.quantityOnHand === null ? "—" : item.quantityOnHand.toLocaleString()}</td>
-                    <td>{mappedProduct ? mappedProduct.name : "Not linked"}</td>
-                  </tr>;
-                })}
-              </Table>
-            </section>
+            <div className="table-footer">
+              <span>Page {Math.min(inventoryPage, inventoryPageCount)} of {inventoryPageCount} · {filteredQuickBooksProducts.length} items</span>
+              <span className="inventory-pagination">
+                <button type="button" className="button button-muted" disabled={inventoryPage <= 1} onClick={() => setInventoryPage(current => Math.max(1, current - 1))}>‹</button>
+                <button type="button" className="button button-muted" disabled={inventoryPage >= inventoryPageCount} onClick={() => setInventoryPage(current => Math.min(inventoryPageCount, current + 1))}>›</button>
+                <label>Items per page
+                  <select aria-label="Items per page" value={inventoryPageSize} onChange={event => {
+                    setInventoryPageSize(Number(event.target.value));
+                    setInventoryPage(1);
+                  }}>
+                    <option value={20}>20</option>
+                    <option value={50}>50</option>
+                    <option value={100}>100</option>
+                  </select>
+                </label>
+              </span>
+            </div>
           </>}
 
           {(screen === "Sales" || screen === "Transactions") && <>
+            <div className="sales-summary-cards">
+              <section><span>Sales</span><strong>{selectedDateSales.length}</strong><small>{saleDate === today() ? "Today" : saleDate}</small></section>
+              <section><span>Total revenue</span><strong>{money(selectedDateRevenue)}</strong><small>Selected date</small></section>
+              <section><span>Credit sales</span><strong>{money(selectedDateCredit)}</strong><small>{selectedDateSales.filter(sale => sale.credit > 0).length} outstanding transactions</small></section>
+              <section><span>QuickBooks</span><strong>{selectedDateSales.filter(sale => sale.quickBooksStatus === "synced").length}/{selectedDateSales.length}</strong><small>Synced transactions</small></section>
+            </div>
             <div className="sales-toolbar">
-              <span className="section-label">{selectedSale ? `Selected: ${selectedSale.receiptNumber}` : screen === "Transactions" ? "Select a transaction" : "Select a sale"}</span>
-              <input aria-label="Sales date" type="date" value={saleDate} onChange={event => {
+              <div className="sales-date-filter"><label htmlFor="sales-date">Date</label><input id="sales-date" aria-label="Sales date" type="date" value={saleDate} onChange={event => {
                 setSaleDate(event.target.value);
                 setSelectedSaleReceipt(null);
-              }} />
-              <button className="button button-rose" disabled={!selectedSale} onClick={() => setSelectedSaleReceipt(null)}>Clear selection</button>
-              <button className="button button-muted" disabled={!selectedSale} onClick={() => selectedSale && printInvoice(selectedSale)}>Print selected</button>
-              {selectedSale && <span className={`qb-sale-status ${selectedSale.quickBooksStatus}`} role="status">
-                QuickBooks {selectedSale.quickBooksStatus.replaceAll("_", " ")}
-                {selectedSale.quickBooksTxnType ? ` · ${selectedSale.quickBooksTxnType}` : ""}
-              </span>}
-              {selectedSale &&
-                (session?.role === "administration" || session?.role === "accountant") &&
-                !["synced", "needs_review"].includes(selectedSale.quickBooksStatus) &&
-                <button
-                  className="button button-outline"
-                  disabled={quickBooksSaleSyncing === selectedSale.receiptNumber || selectedSale.quickBooksStatus === "processing"}
-                  onClick={() => void saveSaleToQuickBooks(selectedSale)}
-                >
-                  {quickBooksSaleSyncing === selectedSale.receiptNumber
-                    ? "Saving to QuickBooks…"
-                    : selectedSale.quickBooksStatus === "failed"
-                      ? "Retry QuickBooks sync"
-                      : "Save sale to QuickBooks"}
-                </button>}
+                setSalesPage(1);
+              }} /></div>
+              <div className="search-box sales-search"><span>⌕</span><input aria-label="Search sales" placeholder="Search invoice or customer" value={saleQuery} onChange={event => {
+                setSaleQuery(event.target.value);
+                setSelectedSaleReceipt(null);
+                setSalesPage(1);
+              }} /></div>
+              <select aria-label="Filter sales by payment" value={salePaymentFilter} onChange={event => {
+                setSalePaymentFilter(event.target.value);
+                setSelectedSaleReceipt(null);
+                setSalesPage(1);
+              }}>
+                <option>All payments</option><option>Cash</option><option>Card</option><option>Mobile money</option><option>Credit</option>
+              </select>
+              <select aria-label="Filter sales status" value={saleStatusFilter} onChange={event => {
+                setSaleStatusFilter(event.target.value);
+                setSelectedSaleReceipt(null);
+                setSalesPage(1);
+              }}>
+                <option>All statuses</option><option>Paid</option><option>Credit</option><option>QuickBooks synced</option><option>Needs sync</option>
+              </select>
               <button className="button button-muted" onClick={() => setScreen("Proformas")}>Proformas</button>
-              <button className="button button-blue" onClick={() => openModal("sale")}>▣ &nbsp; SELL</button>
+              <button className="button button-blue" onClick={() => openModal("sale")}>＋ NEW SALE</button>
             </div>
+            {selectedSale && <div className="sales-selection-bar">
+              <div><span>Selected invoice</span><strong>{selectedSale.receiptNumber}</strong></div>
+              <span className={`qb-sale-status ${selectedSale.quickBooksStatus}`}>QuickBooks {selectedSale.quickBooksStatus.replaceAll("_", " ")}</span>
+              <div className="sales-selection-actions">
+                <button className="button button-muted" onClick={() => printInvoice(selectedSale)}>Print</button>
+                {(session?.role === "administration" || session?.role === "accountant") &&
+                  !["synced", "needs_review"].includes(selectedSale.quickBooksStatus) &&
+                  <button
+                    className="button button-outline"
+                    disabled={quickBooksSaleSyncing === selectedSale.receiptNumber || selectedSale.quickBooksStatus === "processing"}
+                    onClick={() => void saveSaleToQuickBooks(selectedSale)}
+                  >
+                    {quickBooksSaleSyncing === selectedSale.receiptNumber ? "Syncing…" : "Sync to QuickBooks"}
+                  </button>}
+                <button className="button button-rose" onClick={() => setSelectedSaleReceipt(null)}>Clear</button>
+              </div>
+            </div>}
             {selectedSale?.quickBooksLastError && <p className="inventory-error" role="alert">{selectedSale.quickBooksLastError}</p>}
-            <Table headers={["INVOICE", "CLIENT", "PHONE", "ITEMS", "PRICE PER ITEM", "TOTAL PRICE", "DATE", "TYPE", "PAYMENT", "OPERATOR", ""]}>
-              {salesLoading && <tr><td colSpan={11}>Loading invoices…</td></tr>}
-              {!salesLoading && visibleSales.length === 0 && <tr><td colSpan={11}>No invoices for this date.</td></tr>}
+            <Table className="sales-table" headers={["INVOICE", "CUSTOMER", "ITEMS", "PAYMENT", "QUICKBOOKS", "TOTAL", "DATE", ""]}>
+              {salesLoading && <tr><td colSpan={8}>Loading invoices…</td></tr>}
+              {!salesLoading && visibleSales.length === 0 && <tr><td colSpan={8} className="empty-cell">No invoices match these filters.</td></tr>}
               {visibleSales.map(sale => <tr
                 key={sale.receiptNumber}
                 className={`${selectedSaleReceipt === sale.receiptNumber ? "row-selected " : ""}sale-row-selectable`}
@@ -2094,20 +2695,34 @@ export default function Home() {
                   }
                 }}
               >
-                <td>{sale.receiptNumber}</td>
-                <td>{sale.customer}</td>
-                <td>{sale.customerPhone || "—"}</td>
-                <td>{sale.items}</td>
-                <td>{money(sale.total / sale.items)}</td>
-                <td>{money(sale.total)}</td>
+                <td><strong className="sales-invoice-number">{sale.receiptNumber}</strong></td>
+                <td><div className="sales-customer"><strong>{sale.customer}</strong><small>{sale.customerPhone || "No phone"}</small></div></td>
+                <td><span className="sales-item-count">{sale.items} item{sale.items === 1 ? "" : "s"}</span></td>
+                <td><span className={`payment-badge payment-${sale.paymentMethod}`}>{sale.paymentMethod.replaceAll("_", " ")}</span></td>
+                <td><span className={`qb-sale-status ${sale.quickBooksStatus}`}>{sale.quickBooksStatus.replaceAll("_", " ")}</span></td>
+                <td><strong className="sales-total">{money(sale.total)}</strong></td>
                 <td>{sale.date}</td>
-                <td>{sale.proformaNumber ? <span className="proforma-type-badge">Proforma {sale.proformaNumber}</span> : "Sale"}</td>
-                <td>{sale.paymentMethod}</td>
-                <td>{session?.name}</td>
-                <td><button className="table-action invoice-print-action" onClick={() => printInvoice(sale)}>Print</button></td>
+                <td><button type="button" className="sales-print-button" onClick={event => {
+                  event.stopPropagation();
+                  printInvoice(sale);
+                }}>Print</button></td>
               </tr>)}
             </Table>
-            <div className="sales-summary"><span><i className="legend-red" /> Cancelled invoice</span><span>Proforma-linked sales are labeled in the Type column.</span><strong>Total amount: {money(sales.reduce((sum, sale) => sum + sale.total, 0))} &nbsp; | &nbsp; Total credit: RWF 0 (RWF 0 paid)</strong></div>
+            <div className="table-footer sales-footer">
+              <span>Page {Math.min(salesPage, salesPageCount)} of {salesPageCount} · {filteredSales.length} invoices</span>
+              <span className="sales-pagination">
+                <button type="button" className="button button-muted" disabled={salesPage <= 1} onClick={() => setSalesPage(current => Math.max(1, current - 1))}>‹</button>
+                <button type="button" className="button button-muted" disabled={salesPage >= salesPageCount} onClick={() => setSalesPage(current => Math.min(salesPageCount, current + 1))}>›</button>
+                <label>Items per page
+                  <select aria-label="Sales items per page" value={salesPageSize} onChange={event => {
+                    setSalesPageSize(Number(event.target.value));
+                    setSalesPage(1);
+                  }}>
+                    <option value={20}>20</option><option value={50}>50</option><option value={100}>100</option>
+                  </select>
+                </label>
+              </span>
+            </div>
           </>}
 
           {screen === "Discount" && <>
@@ -2136,8 +2751,9 @@ export default function Home() {
             <div className="customer-toolbar">
               <span className="section-label">Customers</span>
               <div className="customer-search"><span>⌕</span><input aria-label="Search customers" value={customerQuery} onChange={event => setCustomerQuery(event.target.value)} /></div>
-              <span className="sort-label">Sort</span><select aria-label="Customer page size"><option>20</option><option>50</option></select>
-              <button className="button button-orange" onClick={() => {
+              <select aria-label="Customer source" value={customerSourceFilter} onChange={event => setCustomerSourceFilter(event.target.value as "All" | "QuickBooks" | "POS only")}><option>All</option><option>QuickBooks</option><option>POS only</option></select>
+              <button className="button button-muted" disabled={quickBooksCustomersLoading} onClick={() => void refreshQuickBooksCustomers()}>{quickBooksCustomersLoading ? "Syncing…" : "Refresh QB"}</button>
+              <button className="button button-orange" disabled={!selectedCustomer || selectedCustomer.startsWith("quickbooks:")} onClick={() => {
                 const customer = customers.find(item => item.id === selectedCustomer);
                 openModal("sale", {
                   creditSale: "true",
@@ -2149,44 +2765,62 @@ export default function Home() {
                   } : {}),
                 });
               }}>Credit sale</button>
-              <button className="button button-muted" disabled={!selectedCustomer || !customers.some(customer => customer.id === selectedCustomer && customer.credit > 0) || businessSaving} onClick={() => {
+              <button className="button button-muted" disabled={!selectedCustomer || selectedCustomer.startsWith("quickbooks:") || !customers.some(customer => customer.id === selectedCustomer && customer.credit > 0) || businessSaving} onClick={() => {
                 const customer = customers.find(item => item.id === selectedCustomer);
                 if (customer) void openCreditPayment(customer);
               }}>Pay credit</button>
               <button className="button button-teal" disabled={!selectedCustomer} onClick={() => {
-                const customer = customers.find(item => item.id === selectedCustomer);
+                const customer = quickBooksDisplayCustomers.find(item => item.id === selectedCustomer);
                 if (!customer) return;
-                setForm({ name: customer.name, email: customer.email, phone: customer.phone, tin: customer.tin, credit: String(customer.credit), address: customer.address });
-                setEditingCustomer(customer.id);
+                setForm({ name: customer.name, email: customer.email, phone: customer.phone, tin: customer.tin, credit: String(customer.credit), address: customer.address, quickBooksListId: customer.quickBooksListId || "" });
+                setEditingCustomer(customer.id.startsWith("quickbooks:") ? null : customer.id);
                 setModal("customer");
               }}>Edit</button>
-              <button className="button button-rose" disabled={!selectedCustomer || businessSaving} onClick={() => void removeCustomer()}>Remove</button>
+              <button className="button button-rose" disabled={!selectedCustomer || selectedCustomer.startsWith("quickbooks:") || businessSaving} onClick={() => void removeCustomer()}>Remove</button>
               <button className="button button-blue" onClick={() => openModal("customer")}>＋ ADD</button>
             </div>
+            {quickBooksCustomersError && <p className="inventory-error" role="alert">{quickBooksCustomersError}</p>}
             <Table headers={["NAME", "EMAIL", "PHONE", "TIN", "CREDITS RWF", "ADDRESS", "QUICKBOOKS"]}>
-              {filteredCustomers.map(customer => <tr key={customer.id} className={selectedCustomer === customer.id ? "row-selected" : ""} onClick={() => setSelectedCustomer(customer.id)}><td>{customer.name}</td><td>{customer.email || "—"}</td><td>{customer.phone || "—"}</td><td>{customer.tin || "—"}</td><td>{money(customer.credit)}</td><td>{customer.address || "—"}</td><td>{customer.quickBooksListId ? "Linked" : "POS only"}</td></tr>)}
+              {filteredCustomers.length
+                ? filteredCustomers.map(customer => <tr key={customer.id} className={selectedCustomer === customer.id ? "row-selected" : ""} onClick={() => setSelectedCustomer(customer.id)}><td>{customer.name}</td><td>{customer.email || "—"}</td><td>{customer.phone || "—"}</td><td>{customer.tin || "—"}</td><td>{money(customer.credit)}</td><td>{customer.address || "—"}</td><td><span className={customer.quickBooksListId ? "quickbooks-linked" : "quickbooks-pos-only"}>{customer.quickBooksListId ? "QuickBooks" : "POS only"}</span></td></tr>)
+                : <tr><td className="empty-cell" colSpan={7}>{customers.length || quickBooksCustomers.length ? "No customers match this view." : "No customers found. Add a customer or sync QuickBooks."}</td></tr>}
             </Table>
-            <div className="table-footer"><span>Page 1 of 1 (total records: {customers.length})</span></div>
+            <div className="table-footer"><span>{quickBooksCustomersLoading ? "Loading QuickBooks customers…" : `${quickBooksCustomers.length} QuickBooks · ${quickBooksDisplayCustomers.length} total records`}</span></div>
           </>}
 
           {screen === "Request" && <>
             <div className="request-toolbar">
               <span className="section-label">Stock requests</span>
+              <div className="request-search"><span>⌕</span><input aria-label="Search stock requests" value={requestQuery} onChange={event => setRequestQuery(event.target.value)} placeholder="Search requests" /></div>
               <label className="request-status-filter">Status
                 <select aria-label="Filter requests" value={requestStatusFilter} onChange={event => setRequestStatusFilter(event.target.value)}>
                   <option>All statuses</option><option>Pending</option><option>Approved</option><option>Rejected</option>
                 </select>
               </label>
+              <button className="button button-teal" disabled={!selectedRequestId || requests.find(request => request.id === selectedRequestId)?.status !== "Pending"} onClick={() => {
+                const request = requests.find(item => item.id === selectedRequestId);
+                if (!request || request.status !== "Pending") return;
+                setForm({ items: request.items });
+                setEditingRequestId(request.id);
+                setModal("request");
+              }}>Edit Request</button>
               <button className="button button-blue" onClick={() => openModal("request")}>＋ NEW REQUEST</button>
             </div>
             <div className="request-summary">
-              <span>{filteredRequests.length} {requestStatusFilter === "All statuses" ? "total" : requestStatusFilter.toLowerCase()} request{filteredRequests.length === 1 ? "" : "s"}</span>
-              <span>{requests.filter(request => request.status === "Pending").length} awaiting review</span>
+              <div><span>Pending</span><strong>{requests.filter(request => request.status === "Pending").length}</strong></div>
+              <div><span>Approved</span><strong>{requests.filter(request => request.status === "Approved").length}</strong></div>
+              <div><span>Rejected</span><strong>{requests.filter(request => request.status === "Rejected").length}</strong></div>
+              <span className="request-results">{filteredRequests.length} result{filteredRequests.length === 1 ? "" : "s"}</span>
             </div>
             <Table headers={["DATE", "STATUS", "ITEMS REQUESTED", "OPERATOR"]}>
               {filteredRequests.length
-                ? filteredRequests.map(request => <tr key={request.id}><td>{request.date}</td><td><span className={`request-status ${request.status.toLowerCase()}`}>{request.status}</span></td><td className="request-items-cell">{request.items}</td><td>{request.operator}</td></tr>)
-                : <tr><td className="empty-cell" colSpan={4}>{requests.length ? "No requests match this status." : "No stock requests yet. Create one to start the review process."}</td></tr>}
+                ? filteredRequests.map(request => <tr key={request.id} className={selectedRequestId === request.id ? "row-selected request-row" : "request-row"} onClick={() => setSelectedRequestId(request.id)}>
+                    <td>{request.date}</td>
+                    <td><span className={`request-status ${request.status.toLowerCase()}`}>{request.status}</span></td>
+                    <td className="request-items-cell">{request.items}</td>
+                    <td>{request.operator}</td>
+                  </tr>)
+                : <tr><td className="empty-cell" colSpan={4}>{requests.length ? "No requests match this search or status." : "No stock requests yet. Create one to start the review process."}</td></tr>}
             </Table>
             <div className="table-footer"><span>Page 1 of 1 (total records: {requests.length})</span></div>
           </>}
@@ -2254,35 +2888,40 @@ export default function Home() {
             requests={requests}
             onDecision={(requestId, status) => void decideRequest(requestId, status)}
           />}
-          {screen === "Budgets" && session?.role === "daf" && <AdminInfoPage
-            workspace="DAF WORKSPACE"
-            title="Budgets"
-            description="Budget plans and spending limits are not configured in this POS prototype."
-            detail="Budget management is not configured"
+          {screen === "Budgets" && session?.role === "daf" && <DafBudgets
+            budgets={budgets}
+            expenses={expenses}
+            restockSpending={restockSpending}
+            onAdd={() => openModal("budget", { period: today().slice(0, 7), amount: "" })}
+            onEdit={budget => {
+              setForm({ category: budget.category, period: budget.period, amount: String(budget.amount) });
+              setEditingBudgetId(budget.id);
+              setModal("budget");
+            }}
+            onRemove={budget => void removeBudget(budget)}
           />}
-          {screen === "Financial Statements" && session?.role === "daf" && <AdminInfoPage
-            workspace="DAF WORKSPACE"
-            title="Financial Statements"
-            description="Complete statements require configured accounts, expenses, and reconciled payments."
-            detail="Financial statements are not available"
+          {screen === "Financial Statements" && session?.role === "daf" && <DafFinancialStatements
+            sales={sales}
+            expenses={expenses}
+            saleDate={saleDate}
+            onDateChange={setSaleDate}
           />}
-          {screen === "Audit & Compliance" && session?.role === "daf" && <AdminInfoPage
+          {screen === "Audit & Compliance" && session?.role === "daf" && <AuditLogsPage
+            events={filteredAuditEvents}
+            totalEvents={auditEvents.length}
+            loading={auditEventsLoading}
+            query={auditQuery}
+            outcomeFilter={auditOutcomeFilter}
+            onQueryChange={setAuditQuery}
+            onOutcomeChange={setAuditOutcomeFilter}
+            onRefresh={() => setAuditEventsRefreshKey(current => current + 1)}
             workspace="DAF WORKSPACE"
-            title="Audit & Compliance"
-            description="Audit evidence and compliance controls are not connected to this POS prototype."
-            detail="Audit and compliance tracking is not configured"
           />}
-          {screen === "Cash Flow" && session?.role === "daf" && <AdminInfoPage
-            workspace="DAF WORKSPACE"
-            title="Cash Flow"
-            description="Payments, bank balances, and expenses are not recorded, so cash flow cannot be calculated."
-            detail="Cash flow data is not available"
-          />}
-          {screen === "Activity Logs" && session?.role === "daf" && <AdminInfoPage
-            workspace="DAF WORKSPACE"
-            title="Activity Logs"
-            description="User and system actions are not being recorded in an activity log yet."
-            detail="Activity logging is not configured"
+          {screen === "Cash Flow" && session?.role === "daf" && <DafCashFlow
+            sales={sales}
+            expenses={expenses}
+            saleDate={saleDate}
+            onDateChange={setSaleDate}
           />}
           {screen === "Organizations" && session?.role === "administration" && <OrganizationOverviewPage
             organizations={organizations}
@@ -2371,7 +3010,7 @@ export default function Home() {
           <header className="form-dialog-heading"><span className="form-dialog-icon">▤</span><div>
             <span className="form-eyebrow">{editingProductDetails ? "PRODUCT DETAILS" : "INVENTORY SETUP"}</span>
             <h2 id="modal-heading">{editingProductDetails ? "Edit product" : "Add a product"}</h2>
-            <p>{editingProductDetails ? "Update the catalog details and pricing." : `Add a product to ${adminSettings.shopName}.`}</p>
+            <p>{editingProductDetails ? "Update the catalog details and pricing." : `Add a product to ${adminSettings.shopName} and QuickBooks Desktop.`}</p>
           </div></header>
           <section className="inventory-form-section">
             <div className="form-section-heading"><div><h3>Product identity</h3><p>Use a unique code to find this item at checkout.</p></div><span>01</span></div>
@@ -2379,7 +3018,6 @@ export default function Home() {
               <FormField label="Product name" value={form.name || ""} onChange={value => setField("name", value)} />
               <FormField label="Product code / SKU" value={form.code || ""} onChange={value => setField("code", value)} autoComplete="off" placeholder="Enter or scan a code" />
               {/* <FormField label="Barcode (optional)" value={form.barcode || ""} onChange={value => setField("barcode", value)} autoComplete="off" placeholder="Barcode for checkout" /> */}
-              
             </div>
             <small className="form-section-hint">{editingProductDetails
               ? "Product code and barcode can be scanned or typed."
@@ -2401,7 +3039,7 @@ export default function Home() {
           <section className="inventory-form-section">
             <div className="form-section-heading"><div><h3>Stock and organization</h3><p>Keep this product easy to locate in inventory.</p></div><span>03</span></div>
             <div className="inventory-form-grid">
-              {!editingProductDetails && <FormField label="Opening quantity" type="number" value={form.quantity || ""} onChange={value => setField("quantity", value)} placeholder="0" />}
+              {!editingProductDetails && editingQuickBooksItemListId === null && <FormField label="Opening quantity" type="number" value={form.quantity || ""} onChange={value => setField("quantity", value)} placeholder="0" />}
               <FormField label="Category" value={form.category || ""} onChange={value => setField("category", value)} placeholder="General" />
               <FormField label="Origin" value={form.origin || ""} onChange={value => setField("origin", value)} placeholder="Local" />
               <FormField label="Unit" value={form.unit || "unit"} onChange={value => setField("unit", value)} placeholder="e.g. each, pack, book" />
@@ -2415,8 +3053,8 @@ export default function Home() {
         </form>}
         {modal === "adjust" && <form className="inventory-adjust-form" onSubmit={event => { event.preventDefault(); void saveProduct(); }}>
           <header className="form-dialog-heading"><span className="form-dialog-icon">↕</span><div>
-            <span className="form-eyebrow">STOCK CONTROL</span><h2 id="modal-heading">Adjust inventory</h2>
-            <p>Record a delivery, loss, damage, or stock count correction.</p>
+            <span className="form-eyebrow">STOCK CONTROL</span><h2 id="modal-heading">{adjustmentReason === "restock" ? "Add stock" : "Adjust inventory"}</h2>
+            <p>{adjustmentReason === "restock" ? "Select a product and record a new stock delivery." : "Record a delivery, loss, damage, or stock count correction."}</p>
           </div></header>
           {!editingProduct && <label className="field"><span>Product</span><select value={form.id || ""} onChange={event => {
             const product = products.find(item => String(item.id) === event.target.value);
@@ -2425,8 +3063,8 @@ export default function Home() {
               name: product.name,
               code: product.code,
               price: String(product.price),
-              quantity: String(product.quantity),
-              adjustmentReason: "correction",
+              adjustmentReason: form.adjustmentReason || "correction",
+              quantity: form.adjustmentReason === "correction" ? String(product.quantity) : "",
               adjustmentNote: "",
             } : {});
             setEditingProduct(product?.id || null);
@@ -2471,6 +3109,28 @@ export default function Home() {
         </form>}
         {modal === "customer" && <>
           <h2 id="modal-heading">{editingCustomer === null ? "Add customer" : "Edit customer"}</h2><p>Customer details</p>
+          <label className="field"><span>QuickBooks customer</span><select
+            aria-label="QuickBooks customer"
+            value={form.quickBooksListId || ""}
+            disabled={quickBooksCustomersLoading}
+            onChange={event => {
+              const listId = event.target.value;
+              const customer = quickBooksCustomers.find(candidate => candidate.listId === listId);
+              setForm(current => ({
+                ...current,
+                quickBooksListId: listId,
+                ...(customer ? {
+                  name: current.name || customer.name,
+                  email: current.email || customer.email,
+                  phone: current.phone || customer.phone,
+                  address: current.address || "",
+                } : {}),
+              }));
+            }}
+          >
+            <option value="">Not linked</option>
+            {quickBooksCustomers.map(customer => <option key={customer.listId} value={customer.listId}>{customer.name}</option>)}
+          </select></label>
           <FormField label="Name" value={form.name || ""} onChange={value => setField("name", value)} />
           <FormField label="Email" value={form.email || ""} onChange={value => setField("email", value)} />
           <FormField label="Phone" value={form.phone || ""} onChange={value => setField("phone", value)} />
@@ -2482,7 +3142,7 @@ export default function Home() {
           <h2 id="modal-heading">{editingDiscountId ? "Update discount" : "Add discount"}</h2><p>Create a percentage rule. Active rules can be selected at checkout.</p>
           <label className="field"><span>Customer</span><select aria-label="Discount customer" value={form.customerId || ""} onChange={event => setField("customerId", event.target.value)}>
             <option value="">All customers</option>
-            {customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name}{customer.phone ? ` · ${customer.phone}` : ""}</option>)}
+            {customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name}{customer.phone ? ` · ${customer.phone}` : ""}{customer.quickBooksListId ? " · QB linked" : ""}</option>)}
           </select></label>
           <label className="field"><span>Product</span><select aria-label="Discount product" value={form.product || "All products"} onChange={event => setField("product", event.target.value)}>
             <option value="All products">All products</option>
@@ -2495,7 +3155,7 @@ export default function Home() {
           <button className="button button-blue modal-submit" disabled={businessSaving} onClick={() => void saveDiscount()}>{businessSaving ? "Saving…" : editingDiscountId ? "Update discount" : "Save discount"}</button>
         </>}
         {modal === "request" && <>
-          <h2 id="modal-heading">New stock request</h2><p>List each item and quantity needed for {adminSettings.shopName}. The DAF team can review and approve the request.</p>
+          <h2 id="modal-heading">{editingRequestId ? "Edit pending request" : "New stock request"}</h2><p>{editingRequestId ? "Update the items while this request is still pending." : `List each item and quantity needed for ${adminSettings.shopName}. The DAF team can review and approve the request.`}</p>
           <TextAreaField
             label="Items and quantities"
             value={form.items || ""}
@@ -2504,17 +3164,52 @@ export default function Home() {
             maxLength={1000}
           />
           <small className="request-form-hint">Use one item per line and include the quantity. {form.items?.length || 0}/1000 characters.</small>
-          <button className="button button-blue modal-submit" disabled={businessSaving} onClick={() => void saveRequest()}>{businessSaving ? "Saving…" : "Save request"}</button>
+          <button className="button button-blue modal-submit" disabled={businessSaving} onClick={() => void saveRequest()}>{businessSaving ? "Saving…" : editingRequestId ? "Save changes" : "Save request"}</button>
+        </>}
+        {modal === "expense" && <>
+          <h2 id="modal-heading">Add expense</h2>
+          <p>Record an operating cost for {adminSettings.shopName}.</p>
+          <FormField label="Expense title" value={form.title || ""} onChange={value => setField("title", value)} placeholder="e.g. Electricity bill" />
+          <FormField label="Category" value={form.category || ""} onChange={value => setField("category", value)} placeholder="e.g. Utilities" />
+          <FormField label="Amount (RWF)" type="number" value={form.amount || ""} onChange={value => setField("amount", value)} placeholder="0" />
+          <FormField label="Expense date" type="date" value={form.expenseDate || today()} onChange={value => setField("expenseDate", value)} />
+          <label className="field"><span>Payment method</span><select value={form.paymentMethod || "cash"} onChange={event => setField("paymentMethod", event.target.value)}>
+            <option value="cash">Cash</option>
+            <option value="card">Card</option>
+            <option value="mobile_money">Mobile money</option>
+            <option value="bank">Bank transfer</option>
+            <option value="other">Other</option>
+          </select></label>
+          <TextAreaField label="Note (optional)" value={form.note || ""} onChange={value => setField("note", value)} placeholder="Add any useful context" maxLength={500} />
+          <button className="button button-blue modal-submit" disabled={businessSaving} onClick={() => void saveExpense()}>{businessSaving ? "Saving…" : "Save expense"}</button>
+        </>}
+        {modal === "budget" && <>
+          <h2 id="modal-heading">{editingBudgetId ? "Edit budget" : "Add budget"}</h2>
+          <p>Set a monthly spending limit for an expense category.</p>
+          <FormField label="Category" value={form.category || ""} onChange={value => setField("category", value)} placeholder="e.g. Utilities" />
+          <FormField label="Budget month" type="month" value={form.period || today().slice(0, 7)} onChange={value => setField("period", value)} />
+          <FormField label="Budget amount (RWF)" type="number" value={form.amount || ""} onChange={value => setField("amount", value)} placeholder="0" />
+          <button className="button button-blue modal-submit" disabled={businessSaving} onClick={() => void saveBudget()}>{businessSaving ? "Saving…" : editingBudgetId ? "Save changes" : "Save budget"}</button>
+        </>}
+        {modal === "reconciliation" && <>
+          <h2 id="modal-heading">Add bank reconciliation</h2>
+          <p>Record statement balances and compare them with POS movements.</p>
+          <FormField label="Statement date" type="date" value={form.statementDate || today()} onChange={value => setField("statementDate", value)} />
+          <FormField label="Account name" value={form.accountName || "Bank account"} onChange={value => setField("accountName", value)} />
+          <FormField label="Opening balance (RWF)" type="number" value={form.openingBalance || ""} onChange={value => setField("openingBalance", value)} />
+          <FormField label="Closing balance (RWF)" type="number" value={form.closingBalance || ""} onChange={value => setField("closingBalance", value)} />
+          <FormField label="Recorded POS movement (RWF)" type="number" value={form.recordedMovement || ""} onChange={value => setField("recordedMovement", value)} />
+          <FormField label="Reconciled amount (RWF)" type="number" value={form.reconciledAmount || ""} onChange={value => setField("reconciledAmount", value)} />
+          <TextAreaField label="Note (optional)" value={form.note || ""} onChange={value => setField("note", value)} maxLength={500} />
+          <button className="button button-blue modal-submit" disabled={businessSaving} onClick={() => void saveBankReconciliation()}>{businessSaving ? "Saving…" : "Save reconciliation"}</button>
         </>}
         {modal === "sale" && <div className="sale-form">
-          <header className="form-dialog-heading sale-dialog-heading"><span className="form-dialog-icon">▣</span><div>
-            <span className="form-eyebrow">{form.creditSale === "true" ? "CUSTOMER CREDIT" : "CHECKOUT"}</span>
-            <h2 id="modal-heading">{form.creditSale === "true" ? "New credit sale" : "New sale"}</h2>
-            <p>Add products, review the order, then complete customer and payment details.</p>
-          </div></header>
+          <header className="sale-form-header"><div><span className="form-eyebrow">{form.creditSale === "true" ? "CUSTOMER CREDIT" : "CHECKOUT"}</span><h2 id="modal-heading">{form.creditSale === "true" ? "New credit sale" : "Create new sale"}</h2><p>{saleCartProducts.length ? `${saleCartProducts.reduce((count, product) => count + cart[product.id], 0)} items · ${money(saleTotal)} due` : "Add items, customer details, and payment"}</p></div><div className="sale-step-indicator"><span className={saleCartProducts.length ? "complete" : "active"}>1 Items</span><span className={saleCartProducts.length ? "active" : ""}>2 Details</span><span>3 Confirm</span></div></header>
           <div className="sale-form-layout">
             <section className="sale-form-catalog">
-              <div className="form-section-heading"><div><h3>Order items</h3><p>Scan a code or search the product catalog.</p></div><span>{saleCartProducts.reduce((count, product) => count + cart[product.id], 0)} items</span></div>
+              <div className="form-section-heading"><div><h3>1 · Order items</h3><p>Scan a code or search the product catalog.</p></div>{saleCartProducts.length > 0
+                ? <button type="button" className="sale-clear-cart" onClick={() => setCart({})}>Clear cart</button>
+                : <span>{saleCartProducts.reduce((count, product) => count + cart[product.id], 0)} items</span>}</div>
               <form className="sale-code-entry" onSubmit={event => { event.preventDefault(); addSaleProductByCode(form.productCode || ""); }}>
                 <label className="field"><span>Product code or barcode</span><input autoFocus autoComplete="off" aria-label="Product code or barcode" placeholder="Scan or type code, then press Enter" value={form.productCode || ""} onChange={event => setField("productCode", event.target.value)} /></label>
                 <button type="submit" className="button button-blue" disabled={!form.productCode?.trim()}>Add</button>
@@ -2522,7 +3217,7 @@ export default function Home() {
               <label className="field sale-catalog-search"><span>Search products</span><input aria-label="Search sale products" placeholder="Type a name, SKU, or barcode" value={form.saleSearch || ""} onChange={event => setField("saleSearch", event.target.value)} /></label>
               {saleSearchTerm && <div className="sale-product-suggestions" role="listbox" aria-label="Matching sale products">
                 {saleSearchProducts.length
-                  ? saleSearchProducts.map(product => <button key={product.id} type="button" role="option" aria-selected="false" disabled={cart[product.id] >= product.quantity} onClick={() => {
+                  ? saleSearchProducts.map(product => <button key={product.id} type="button" role="option" aria-selected="false" disabled={product.quantity <= 0 || cart[product.id] >= product.quantity} onClick={() => {
                     addSaleProductByCode(product.code);
                     setField("saleSearch", "");
                   }}>
@@ -2538,7 +3233,21 @@ export default function Home() {
                     <div className="sale-cart-product"><strong>{product.name}</strong><small>{product.code} · {money(product.price)} each</small></div>
                     <div className="sale-quantity-control">
                       <button type="button" aria-label={`Remove one ${product.name}`} disabled={!cart[product.id]} onClick={() => setCart(current => ({ ...current, [product.id]: Math.max(0, (current[product.id] || 0) - 1) }))}>−</button>
-                      <strong>{cart[product.id]}</strong>
+                      <input
+                        type="number"
+                        min={1}
+                        max={product.quantity}
+                        step={1}
+                        aria-label={`Quantity for ${product.name}`}
+                        value={cart[product.id] || 1}
+                        onChange={event => {
+                          const rawQuantity = Number(event.target.value);
+                          if (!Number.isSafeInteger(rawQuantity)) return;
+                          const nextQuantity = Math.min(product.quantity, Math.max(1, rawQuantity));
+                          setCart(current => ({ ...current, [product.id]: nextQuantity }));
+                          setSaleError("");
+                        }}
+                      />
                       <button type="button" aria-label={`Add one ${product.name}`} disabled={cart[product.id] >= product.quantity} onClick={() => setCart(current => ({ ...current, [product.id]: (current[product.id] || 0) + 1 }))}>＋</button>
                     </div>
                     <b className="sale-cart-line-total">{money(product.price * cart[product.id])}</b>
@@ -2547,16 +3256,16 @@ export default function Home() {
               {saleCartProducts.length > 0 && <div className="sale-cart-subtotal"><span>Items subtotal</span><strong>{money(cartTotal)}</strong></div>}
             </section>
             <section className="sale-form-checkout">
-              <div className="form-section-heading"><div><h3>Customer and payment</h3><p>Complete invoice details to finish checkout.</p></div><span>Details</span></div>
+              <div className="form-section-heading"><div><h3>2 · Customer and payment</h3><p>Complete invoice details to finish checkout.</p></div><span>3 · Confirm</span></div>
               {form.creditSale === "true"
                 ? <label className="field"><span>Choose existing customer</span><select aria-label="Credit sale customer" required value={form.customerId || ""} onChange={event => selectSaleCustomer(event.target.value)}>
                     <option value="">Select a saved customer</option>
-                    {customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name}{customer.phone ? ` · ${customer.phone}` : ""}</option>)}
+                    {customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name}{customer.phone ? ` · ${customer.phone}` : ""}{customer.quickBooksListId ? " · QB linked" : ""}</option>)}
                   </select></label>
                 : <>
                   <label className="field"><span>Saved customer (optional)</span><select aria-label="Sale customer" value={form.customerId || ""} onChange={event => selectSaleCustomer(event.target.value)}>
                     <option value="">Enter customer manually</option>
-                    {customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name}{customer.phone ? ` · ${customer.phone}` : ""}</option>)}
+                    {customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name}{customer.phone ? ` · ${customer.phone}` : ""}{customer.quickBooksListId ? " · QB linked" : ""}</option>)}
                   </select></label>
                   {form.customerId
                     ? <label className="field"><span>Customer name</span><input value={customers.find(customer => customer.id === form.customerId)?.name || ""} readOnly /></label>
@@ -2571,10 +3280,17 @@ export default function Home() {
               <FormField label="Customer phone number" type="tel" value={form.customerPhone || ""} onChange={value => setField("customerPhone", value)} />
               {form.creditSale === "true"
                 ? <p className="credit-sale-note">No payment is collected now. The discounted total will be added to this customer&apos;s outstanding balance.</p>
-                : <label className="field"><span>Payment method</span><select value={form.paymentMethod || "cash"} onChange={event => {
-                  setField("paymentMethod", event.target.value);
-                  setPaymentQrOpen(false);
-                }}><option value="cash">Cash</option><option value="card">Card</option><option value="mobile_money">MTN Mobile Money</option><option value="other">Other</option></select></label>}
+                : <fieldset className="sale-payment-options"><legend>Payment method</legend>
+                  {[
+                    ["cash", "Cash", "Pay now"],
+                    ["card", "Card", "POS / terminal"],
+                    ["mobile_money", "MTN MoMo", "Scan to pay"],
+                    ["other", "Other", "Alternative"],
+                  ].map(([value, label, detail]) => <label key={value} className={form.paymentMethod === value ? "selected" : ""}>
+                    <input type="radio" name="paymentMethod" value={value} checked={form.paymentMethod === value} onChange={() => { setField("paymentMethod", value); setPaymentQrOpen(false); }} />
+                    <span><strong>{label}</strong><small>{detail}</small></span>
+                  </label>)}
+                </fieldset>}
               {form.paymentMethod === "mobile_money" && paymentQrOpen && <section className="payment-qr-panel" aria-label="MTN Mobile Money payment QR">
                 <h3>Pay CARITAS SHOP with MTN Mobile Money</h3>
                 <p>Scan the QR and tap the call prompt. MTN will open its payment confirmation flow. Complete the payment and confirm receipt before saving the invoice.</p>
@@ -2654,12 +3370,19 @@ function InvoicePrintView({ sale, shopName }: { sale: Sale; shopName: string }) 
     </div>
     <div className="receipt-divider" />
     <div className="receipt-items">
+      <div className="receipt-items-heading">
+        <strong>ITEM</strong>
+        <strong>QTY</strong>
+        <strong>PRICE</strong>
+        <strong>TOTAL</strong>
+      </div>
       {sale.lineItems.map(item => <article className="receipt-item" key={`${item.productId}-${item.sku}`}>
-        <strong>{item.name}</strong>
-        <span>{item.sku}</span>
-        <div><span>{amount(item.unitPrice)} x {item.quantity}</span><strong>{amount(item.lineTotal)}</strong></div>
-        {Boolean(item.discountAmount) && <small>Discount: −{amount(item.discountAmount || 0)}</small>}
-        {Boolean(item.taxAmount) && <small>Tax ({item.taxRate || 0}%): {amount(item.taxAmount || 0)}</small>}
+        <div className="receipt-item-name"><strong>{item.name}</strong><span>{item.sku}</span></div>
+        <strong className="receipt-item-quantity">{item.quantity}</strong>
+        <strong className="receipt-item-price">{amount(item.unitPrice)}</strong>
+        <strong className="receipt-item-total">{amount(item.lineTotal)}</strong>
+        {Boolean(item.discountAmount) && <small className="receipt-item-detail">Discount: −{amount(item.discountAmount || 0)}</small>}
+        {Boolean(item.taxAmount) && <small className="receipt-item-detail">Tax ({item.taxRate || 0}%): {amount(item.taxAmount || 0)}</small>}
       </article>)}
     </div>
     <div className="receipt-divider" />
@@ -2750,7 +3473,7 @@ function OrganizationOverviewPage({ organizations, loading, onAdd }: { organizat
   </section>;
 }
 
-function AuditLogsPage({ events, totalEvents, loading, query, outcomeFilter, onQueryChange, onOutcomeChange, onRefresh }: {
+function AuditLogsPage({ events, totalEvents, loading, query, outcomeFilter, onQueryChange, onOutcomeChange, onRefresh, workspace = "ADMINISTRATION" }: {
   events: AuditEvent[];
   totalEvents: number;
   loading: boolean;
@@ -2759,12 +3482,13 @@ function AuditLogsPage({ events, totalEvents, loading, query, outcomeFilter, onQ
   onQueryChange: (value: string) => void;
   onOutcomeChange: (value: string) => void;
   onRefresh: () => void;
+  workspace?: string;
 }) {
   const failedCount = events.filter(event => event.outcome === "Failed").length;
   const successfulCount = events.filter(event => event.outcome === "Success").length;
   return <section className="admin-standalone-page">
     <div className="admin-section-intro">
-      <div><span>ADMINISTRATION</span><h2>Audit logs</h2><p>Authenticated changes recorded by the application.</p></div>
+      <div><span>{workspace}</span><h2>{workspace === "DAF WORKSPACE" ? "Audit & Compliance" : "Audit logs"}</h2><p>Authenticated changes and control evidence recorded by the application.</p></div>
       <button className="button button-blue" onClick={onRefresh} disabled={loading}>{loading ? "REFRESHING…" : "↻ REFRESH"}</button>
     </div>
 
@@ -2907,6 +3631,217 @@ function AdminSettingsPage({ settings, savedSettings, loading, saving, error, on
       </section>
     </div>
     <QuickBooksMappingSettings />
+  </section>;
+}
+
+function AccountantChartOfAccounts({ accounts, mappings }: { accounts: ChartAccount[]; mappings: Record<string, string | null> }) {
+  const mappedIds = new Set(Object.values(mappings).filter((value): value is string => Boolean(value)));
+  return <section className="daf-management-page">
+    <div className="admin-section-intro">
+      <div><span>ACCOUNTING</span><h2>Chart of Accounts</h2><p>QuickBooks account catalog and configured POS mappings.</p></div>
+      <strong>{accounts.length} accounts</strong>
+    </div>
+    <div className="role-dashboard-metrics">
+      <article className="role-metric-card"><span>QuickBooks accounts</span><strong>{accounts.length}</strong><small>Loaded catalog</small></article>
+      <article className="role-metric-card"><span>Configured mappings</span><strong>{mappedIds.size}</strong><small>Accounting references</small></article>
+      <article className="role-metric-card"><span>Receivables</span><strong>{accounts.filter(account => account.type === "atAccountsReceivable").length}</strong><small>AR accounts</small></article>
+      <article className="role-metric-card"><span>Expense accounts</span><strong>{accounts.filter(account => account.type === "atExpense" || account.type === "atOtherExpense").length}</strong><small>Operating categories</small></article>
+    </div>
+    <Table headers={["LIST ID", "ACCOUNT", "FULL NAME", "TYPE", "MAPPING"]}>
+      {accounts.length
+        ? accounts.map(account => <tr key={account.listId}>
+            <td>{account.listId}</td>
+            <td>{account.name}</td>
+            <td>{account.fullName || "—"}</td>
+            <td>{account.type.replace(/^at/, "").replace(/([A-Z])/g, " $1").trim()}</td>
+            <td>{mappedIds.has(account.listId) ? <span className="quickbooks-linked">Mapped</span> : "—"}</td>
+          </tr>)
+        : <tr><td className="empty-cell" colSpan={5}>No QuickBooks accounts are available. Load and verify QuickBooks lists first.</td></tr>}
+    </Table>
+  </section>;
+}
+
+function AccountantJournalEntries({ entries, saleDate, onDateChange }: { entries: JournalEntry[]; saleDate: string; onDateChange: (value: string) => void }) {
+  const dateEntries = entries.filter(entry => entry.date === saleDate);
+  const debitTotal = dateEntries.reduce((sum, entry) => sum + entry.debit, 0);
+  const creditTotal = dateEntries.reduce((sum, entry) => sum + entry.credit, 0);
+  return <section className="daf-management-page">
+    <div className="admin-section-intro">
+      <div><span>ACCOUNTING</span><h2>Journal Entries</h2><p>Derived accounting entries from sales, expenses, and inventory movements.</p></div>
+      <label className="accountant-ledger-date">Entry date<input type="date" value={saleDate} onChange={event => onDateChange(event.target.value)} /></label>
+    </div>
+    <div className="role-dashboard-metrics">
+      <article className="role-metric-card"><span>Journal entries</span><strong>{dateEntries.length}</strong><small>{saleDate}</small></article>
+      <article className="role-metric-card"><span>Total debits</span><strong>{money(debitTotal)}</strong><small>Selected date</small></article>
+      <article className="role-metric-card"><span>Total credits</span><strong>{money(creditTotal)}</strong><small>Selected date</small></article>
+      <article className="role-metric-card"><span>Balance status</span><strong>{debitTotal === creditTotal ? "Balanced" : "Review"}</strong><small>Debits vs credits</small></article>
+    </div>
+    <Table headers={["DATE", "REFERENCE", "DESCRIPTION", "DEBIT ACCOUNT", "DEBIT", "CREDIT ACCOUNT", "CREDIT", "SOURCE"]}>
+      {dateEntries.length
+        ? dateEntries.map(entry => <tr key={entry.id}>
+            <td>{entry.date}</td><td>{entry.reference}</td><td>{entry.description}</td>
+            <td>{entry.debitAccount}</td><td>{money(entry.debit)}</td>
+            <td>{entry.creditAccount}</td><td>{money(entry.credit)}</td>
+            <td><span className={entry.syncStatus === "synced" ? "quickbooks-linked" : "quickbooks-pos-only"}>{entry.source}</span></td>
+          </tr>)
+        : <tr><td className="empty-cell" colSpan={8}>No journal entries are available for this date.</td></tr>}
+    </Table>
+  </section>;
+}
+
+function AccountantBankReconciliation({ reconciliations, accounts, sales, expenses, saleDate, onDateChange, onAdd }: {
+  reconciliations: BankReconciliation[];
+  accounts: ChartAccount[];
+  sales: Sale[];
+  expenses: Expense[];
+  saleDate: string;
+  onDateChange: (value: string) => void;
+  onAdd: () => void;
+}) {
+  const recordedMovement = sales.filter(sale => sale.paymentStatus !== "unpaid").reduce((sum, sale) => sum + sale.amountPaid, 0)
+    - expenses.reduce((sum, expense) => sum + expense.amount, 0);
+  return <section className="daf-management-page">
+    <div className="admin-section-intro">
+      <div><span>ACCOUNTING</span><h2>Bank Reconciliation</h2><p>Compare bank statement balances with recorded POS cash movements.</p></div>
+      <label className="accountant-ledger-date">Statement date<input type="date" value={saleDate} onChange={event => onDateChange(event.target.value)} /></label>
+      <button className="button button-blue" onClick={onAdd}>＋ ADD RECONCILIATION</button>
+    </div>
+    <div className="role-dashboard-metrics">
+      <article className="role-metric-card"><span>Recorded movement</span><strong>{money(recordedMovement)}</strong><small>{saleDate}</small></article>
+      <article className="role-metric-card"><span>Cash sales</span><strong>{money(sales.filter(sale => sale.paymentStatus !== "unpaid").reduce((sum, sale) => sum + sale.amountPaid, 0))}</strong><small>Collected</small></article>
+      <article className="role-metric-card metric-warning"><span>Expenses</span><strong>{money(expenses.reduce((sum, expense) => sum + expense.amount, 0))}</strong><small>Recorded</small></article>
+      <article className="role-metric-card"><span>Bank records</span><strong>{reconciliations.length}</strong><small>Saved reconciliations</small></article>
+    </div>
+    <Table headers={["DATE", "ACCOUNT", "OPENING", "CLOSING", "MOVEMENT", "DIFFERENCE", "STATUS", "RECORDED BY"]}>
+      {reconciliations.length
+        ? reconciliations.map(record => <tr key={record._id}>
+            <td>{record.statementDate}</td><td>{record.accountName}</td>
+            <td>{money(record.openingBalance)}</td><td>{money(record.closingBalance)}</td>
+            <td>{money(record.recordedMovement)}</td><td>{money(record.difference)}</td>
+            <td><span className={record.status === "Matched" ? "quickbooks-linked" : "quickbooks-pos-only"}>{record.status}</span></td>
+            <td>{record.recordedBy}</td>
+          </tr>)
+        : <tr><td className="empty-cell" colSpan={8}>No bank reconciliation records have been saved.</td></tr>}
+    </Table>
+  </section>;
+}
+
+function DafBudgets({ budgets, expenses, restockSpending, onAdd, onEdit, onRemove }: {
+  budgets: Budget[];
+  expenses: Expense[];
+  restockSpending: RestockSpend[];
+  onAdd: () => void;
+  onEdit: (budget: Budget) => void;
+  onRemove: (budget: Budget) => void;
+}) {
+  const period = today().slice(0, 7);
+  const currentBudgets = budgets.filter(budget => budget.period === period);
+  const periodExpenses = expenses.filter(expense => expense.expenseDate.slice(0, 7) === period);
+  const periodRestocks = restockSpending.filter(item => item.period === period);
+  const budgetTotal = currentBudgets.reduce((sum, budget) => sum + budget.amount, 0);
+  const expenseTotal = periodExpenses.reduce((sum, expense) => sum + expense.amount, 0);
+  const restockTotal = periodRestocks.reduce((sum, item) => sum + item.amount, 0);
+  const actualTotal = expenseTotal + restockTotal;
+  const remaining = currentBudgets.length > 0 ? budgetTotal - actualTotal : 0;
+  return <section className="daf-management-page">
+    <div className="admin-section-intro">
+      <div><span>DAF WORKSPACE</span><h2>Budgets</h2><p>Plan monthly spending limits and compare them with recorded expenses.</p></div>
+      <button className="button button-blue" onClick={onAdd}>＋ ADD BUDGET</button>
+    </div>
+    <div className="role-dashboard-metrics">
+      <article className="role-metric-card"><span>Current month budget</span><strong>{money(budgetTotal)}</strong><small>{period}</small></article>
+      <article className="role-metric-card"><span>Actual spending</span><strong>{money(actualTotal)}</strong><small>Expenses + restock purchases</small></article>
+      <article className="role-metric-card"><span>Remaining</span><strong>{money(remaining)}</strong><small>{currentBudgets.length === 0 ? "No budget set" : remaining >= 0 ? "Available" : "Over budget"}</small></article>
+      <article className="role-metric-card"><span>Budget categories</span><strong>{currentBudgets.length}</strong><small>For {period}</small></article>
+    </div>
+    <Table headers={["MONTH", "CATEGORY", "BUDGET", "EXPENSES", "RESTOCK", "ACTUAL", "UTILIZATION", "ACTIONS"]}>
+      {budgets.length
+        ? budgets.map(budget => {
+            const expenseActual = expenses
+              .filter(expense => expense.expenseDate.slice(0, 7) === budget.period && expense.category.toLowerCase() === budget.category.toLowerCase())
+              .reduce((sum, expense) => sum + expense.amount, 0);
+            const restockActual = restockSpending
+              .filter(item => item.period === budget.period && item.category.toLowerCase() === budget.category.toLowerCase())
+              .reduce((sum, item) => sum + item.amount, 0);
+            const actual = expenseActual + restockActual;
+            const utilization = budget.amount > 0 ? Math.round((actual / budget.amount) * 100) : 0;
+            return <tr key={budget.id}>
+              <td>{budget.period}</td>
+              <td>{budget.category}</td>
+              <td>{money(budget.amount)}</td>
+              <td>{money(expenseActual)}</td>
+              <td>{money(restockActual)}</td>
+              <td>{money(actual)}</td>
+              <td><span className={utilization > 100 ? "budget-alert budget-over" : "budget-alert"}>{utilization}%</span></td>
+              <td><div className="user-actions"><button className="user-edit-action" onClick={() => onEdit(budget)}>Edit</button><button className="table-action" onClick={() => onRemove(budget)}>Remove</button></div></td>
+            </tr>;
+          })
+        : <tr><td className="empty-cell" colSpan={8}>No budgets have been created yet.</td></tr>}
+    </Table>
+  </section>;
+}
+
+function DafFinancialStatements({ sales, expenses, saleDate, onDateChange, workspace = "DAF WORKSPACE" }: {
+  sales: Sale[];
+  expenses: Expense[];
+  saleDate: string;
+  onDateChange: (value: string) => void;
+  workspace?: "DAF WORKSPACE" | "ACCOUNTING";
+}) {
+  const dateSales = sales.filter(sale => sale.date === saleDate);
+  const dateExpenses = expenses.filter(expense => expense.expenseDate === saleDate);
+  const revenue = dateSales.reduce((sum, sale) => sum + sale.total, 0);
+  const operatingExpenses = dateExpenses.reduce((sum, expense) => sum + expense.amount, 0);
+  const receivables = dateSales.reduce((sum, sale) => sum + sale.credit, 0);
+  const netIncome = revenue - operatingExpenses;
+  return <section className="daf-management-page">
+    <div className="admin-section-intro">
+      <div><span>{workspace}</span><h2>Financial Statements</h2><p>Management snapshot based on recorded sales and expenses.</p></div>
+      <label className="accountant-ledger-date">Statement date<input type="date" value={saleDate} onChange={event => onDateChange(event.target.value)} /></label>
+    </div>
+    <div className="role-dashboard-metrics">
+      <article className="role-metric-card"><span>Revenue</span><strong>{money(revenue)}</strong><small>{dateSales.length} sales</small></article>
+      <article className="role-metric-card metric-warning"><span>Operating expenses</span><strong>{money(operatingExpenses)}</strong><small>{dateExpenses.length} entries</small></article>
+      <article className="role-metric-card"><span>Net income</span><strong>{money(netIncome)}</strong><small>Revenue less expenses</small></article>
+      <article className="role-metric-card metric-warning"><span>Outstanding receivables</span><strong>{money(receivables)}</strong><small>Credit balances</small></article>
+    </div>
+    <div className="daf-statement-grid">
+      <section className="admin-dashboard-panel"><div className="admin-panel-heading"><div><h3>Income statement</h3><p>{saleDate}</p></div></div><div className="statement-line"><span>Sales revenue</span><strong>{money(revenue)}</strong></div><div className="statement-line"><span>Operating expenses</span><strong>−{money(operatingExpenses)}</strong></div><div className="statement-line statement-total"><span>Net income</span><strong>{money(netIncome)}</strong></div></section>
+      <section className="admin-dashboard-panel"><div className="admin-panel-heading"><div><h3>Statement basis</h3><p>Available POS records</p></div></div><div className="statement-line"><span>Paid/received sales</span><strong>{money(dateSales.filter(sale => sale.paymentStatus === "paid").reduce((sum, sale) => sum + sale.amountPaid, 0))}</strong></div><div className="statement-line"><span>Unpaid receivables</span><strong>{money(receivables)}</strong></div><div className="statement-line"><span>Expense sync entries</span><strong>{dateExpenses.filter(expense => expense.quickBooksTxnId).length}</strong></div></section>
+    </div>
+  </section>;
+}
+
+function DafCashFlow({ sales, expenses, saleDate, onDateChange }: {
+  sales: Sale[];
+  expenses: Expense[];
+  saleDate: string;
+  onDateChange: (value: string) => void;
+}) {
+  const dateSales = sales.filter(sale => sale.date === saleDate);
+  const dateExpenses = expenses.filter(expense => expense.expenseDate === saleDate);
+  const cashIn = dateSales.filter(sale => sale.paymentStatus !== "unpaid").reduce((sum, sale) => sum + sale.amountPaid, 0);
+  const cashOut = dateExpenses.reduce((sum, expense) => sum + expense.amount, 0);
+  const netCash = cashIn - cashOut;
+  const byMethod = ["cash", "card", "mobile_money", "other"].map(method => ({
+    method,
+    amount: dateSales.filter(sale => sale.paymentMethod === method).reduce((sum, sale) => sum + sale.amountPaid, 0),
+  }));
+  return <section className="daf-management-page">
+    <div className="admin-section-intro">
+      <div><span>DAF WORKSPACE</span><h2>Cash Flow</h2><p>Cash movements from recorded sales and expenses.</p></div>
+      <label className="accountant-ledger-date">Statement date<input type="date" value={saleDate} onChange={event => onDateChange(event.target.value)} /></label>
+    </div>
+    <div className="role-dashboard-metrics">
+      <article className="role-metric-card"><span>Cash inflow</span><strong>{money(cashIn)}</strong><small>Collected sales</small></article>
+      <article className="role-metric-card metric-warning"><span>Cash outflow</span><strong>{money(cashOut)}</strong><small>Recorded expenses</small></article>
+      <article className="role-metric-card"><span>Net cash flow</span><strong>{money(netCash)}</strong><small>{netCash >= 0 ? "Positive" : "Negative"}</small></article>
+      <article className="role-metric-card"><span>Movements</span><strong>{dateSales.length + dateExpenses.length}</strong><small>Sales and expenses</small></article>
+    </div>
+    <div className="daf-statement-grid">
+      <section className="admin-dashboard-panel"><div className="admin-panel-heading"><div><h3>Cash inflow by method</h3><p>{saleDate}</p></div></div>{byMethod.map(item => <div className="statement-line" key={item.method}><span>{item.method.replace("_", " ")}</span><strong>{money(item.amount)}</strong></div>)}</section>
+      <section className="admin-dashboard-panel"><div className="admin-panel-heading"><div><h3>Cash activity</h3><p>Net movement</p></div></div><div className="statement-line"><span>Total inflow</span><strong>{money(cashIn)}</strong></div><div className="statement-line"><span>Total outflow</span><strong>−{money(cashOut)}</strong></div><div className="statement-line statement-total"><span>Net cash flow</span><strong>{money(netCash)}</strong></div></section>
+    </div>
   </section>;
 }
 

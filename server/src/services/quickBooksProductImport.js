@@ -93,6 +93,7 @@ export async function importQuickBooksProducts({ items, performedBy }) {
               change: product.stockQty,
               quantityBefore: 0,
               quantityAfter: product.stockQty,
+              costAmount: Number((product.stockQty * (product.costPrice || 0)).toFixed(2)),
               reason: "opening_stock",
               note: "Opening stock imported from QuickBooks Desktop.",
               performedBy,

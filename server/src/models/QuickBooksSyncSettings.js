@@ -88,6 +88,22 @@ const quickBooksSyncSettingsSchema = new mongoose.Schema(
       default: null,
       maxlength: 100,
     },
+    expenseBankAccountListId: {
+      type: String,
+      trim: true,
+      default: null,
+      maxlength: 100,
+    },
+    expenseAccountListId: {
+      type: String,
+      trim: true,
+      default: null,
+      maxlength: 100,
+    },
+    allowSampleCompany: {
+      type: Boolean,
+      default: false,
+    },
     taxRateMappings: {
       type: [taxRateMappingSchema],
       default: [],

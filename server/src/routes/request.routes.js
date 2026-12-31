@@ -1,6 +1,5 @@
 import { Router } from "express";
 import mongoose from "mongoose";
-import requireRole from "../middleware/requireRole.js";
 import StockRequest from "../models/StockRequest.js";
 
 const router = Router();
@@ -28,16 +27,45 @@ router.post("/", async (req, res, next) => {
   }
 });
 
-router.patch("/:id", requireRole("daf"), async (req, res, next) => {
+router.patch("/:id", async (req, res, next) => {
   if (!mongoose.isValidObjectId(req.params.id)) {
     return res.status(400).json({ success: false, message: "Invalid request ID." });
   }
-  const { status } = req.body || {};
-  if (!["Approved", "Rejected"].includes(status)) {
-    return res.status(400).json({ success: false, message: "Choose Approved or Rejected." });
-  }
+  const { status, items } = req.body || {};
 
   try {
+    if (items !== undefined) {
+      if (status !== undefined) {
+        return res.status(400).json({ success: false, message: "Update either request items or request status, not both." });
+      }
+      if (typeof items !== "string" || !items.trim() || items.trim().length > 1000) {
+        return res.status(400).json({ success: false, message: "Enter the requested items." });
+      }
+      const data = await StockRequest.findOneAndUpdate(
+        { _id: req.params.id, status: "Pending" },
+        { items: items.trim() },
+        { new: true, runValidators: true }
+      );
+      if (!data) {
+        const exists = await StockRequest.exists({ _id: req.params.id });
+        return res.status(exists ? 409 : 404).json({
+          success: false,
+          message: exists ? "This request is no longer pending and cannot be edited." : "Request not found.",
+        });
+      }
+      return res.json({ success: true, data });
+    }
+
+    if (req.user?.role !== "daf") {
+      return res.status(403).json({
+        success: false,
+        message: "You do not have permission to decide stock requests.",
+      });
+    }
+    if (!["Approved", "Rejected"].includes(status)) {
+      return res.status(400).json({ success: false, message: "Choose Approved or Rejected." });
+    }
+
     const data = await StockRequest.findOneAndUpdate(
       { _id: req.params.id, status: "Pending" },
       { status },

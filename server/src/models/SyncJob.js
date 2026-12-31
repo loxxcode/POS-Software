@@ -17,7 +17,7 @@ const syncJobSchema = new mongoose.Schema(
     },
     entityType: {
       type: String,
-      enum: ["sale", "customerPayment", "customer", "item", "inventoryAdjustment"],
+      enum: ["sale", "customerPayment", "customer", "item", "inventoryAdjustment", "expense"],
       default: "sale",
     },
     entityId: {

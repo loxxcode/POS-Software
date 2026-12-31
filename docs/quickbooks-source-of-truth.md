@@ -107,6 +107,14 @@ No sale or payment may be marked `synced` unless QuickBooks confirms the transac
 - Any timeout or network failure must remain `outcome_unknown` until QuickBooks is queried for the stable request reference or transaction identifier.
 - Manual reconciliation is required for permanent failures and unresolved outcomes.
 
+## Enforced source-of-truth behavior
+
+- QuickBooks is authoritative for customers, inventory items, sales transactions, invoices, sales receipts, and accounting balances.
+- QuickBooks customer and item writes happen before the corresponding POS mirror is persisted.
+- Inventory adjustments write an inventory-adjustment transaction to QuickBooks before the POS database quantity changes.
+- Paid sales and credit sales post synchronously to QuickBooks before the confirmed accounting status is returned to the POS.
+- MongoDB stores mirror records and operational POS-only data, but it is not used as the accounting source for supported QuickBooks entities.
+
 ## Next-stage boundary
 
 The product-import flow creates POS records for active QuickBooks inventory and assembly items only; it does not create QuickBooks items. Sales receipt and invoice writes require verified company identity and completed customer, item, tax, payment/deposit, and receivable mappings. The bridge checks stable references before creating transactions. Do not duplicate sale quantities with a separate inventory adjustment, and reconcile unknown or total-mismatch results before retrying.

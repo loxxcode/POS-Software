@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import Customer from "../models/Customer.js";
 import Product from "../models/Product.js";
 import Sale from "../models/Sale.js";
+import InventoryLog from "../models/InventoryLog.js";
 import QuickBooksSyncSettings from "../models/QuickBooksSyncSettings.js";
 import requireRole from "../middleware/requireRole.js";
 import SyncJob from "../models/SyncJob.js";
@@ -16,6 +17,7 @@ import {
   QuickBooksBridgeError,
   updateQuickBooksCustomer,
   updateQuickBooksItem,
+  adjustQuickBooksInventory,
 } from "../services/quickBooksBridge.js";
 import { buildQuickBooksAutoMatchPlan } from "../services/quickBooksAutoMatch.js";
 import { importQuickBooksCatalog } from "../services/quickBooksMirrorImport.js";
@@ -663,11 +665,176 @@ router.get("/quickbooks/mappings/config", requireRole("administration"), async (
   }
 });
 
+router.post("/quickbooks/mappings/verify-company", requireRole("administration"), async (request, response, next) => {
+  try {
+    const company = await getQuickBooksCompany();
+    const allowSampleCompany = request.body?.allowSampleCompany === true;
+    if (company.isSampleCompany && !allowSampleCompany) {
+      return response.status(409).json({
+        success: false,
+        code: "QUICKBOOKS_SAMPLE_COMPANY",
+        message: "This is a QuickBooks sample company. Enable sample-company testing to verify and post in test mode.",
+      });
+    }
+    if (!company.companyIdentityKey) {
+      return response.status(409).json({
+        success: false,
+        code: "QUICKBOOKS_COMPANY_IDENTITY_UNAVAILABLE",
+        message: "QuickBooks did not return a stable company identity.",
+      });
+    }
+
+    const data = await QuickBooksSyncSettings.findOneAndUpdate(
+      { _id: "default" },
+      {
+        $set: {
+          expectedCompanyName: company.companyName || "",
+          expectedLegalCompanyName: company.legalCompanyName || "",
+          expectedCompanyCountry: company.country || "",
+          expectedCompanyIdentityKey: company.companyIdentityKey,
+          allowSampleCompany,
+          updatedBy: request.user.email,
+        },
+      },
+      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+    ).lean();
+
+    return response.json({
+      success: true,
+      data: {
+        companyVerified: true,
+        companyName: company.companyName,
+        legalCompanyName: company.legalCompanyName,
+        country: company.country,
+        companyIdentityKey: company.companyIdentityKey,
+        isSampleCompany: company.isSampleCompany,
+        allowSampleCompany,
+        inventoryAdjustmentAccountListId: data.inventoryAdjustmentAccountListId,
+      },
+    });
+  } catch (error) {
+    if (error instanceof QuickBooksBridgeError) {
+      return response.status(error.statusCode).json({
+        success: false,
+        code: error.code,
+        message: error.message,
+      });
+    }
+    return next(error);
+  }
+});
+
+router.patch("/quickbooks/mappings/inventory-adjustment-account", requireRole("administration"), async (request, response, next) => {
+  const { listId } = request.body || {};
+  if (!isValidListId(listId, true)) {
+    return response.status(400).json({
+      success: false,
+      message: "Select a valid QuickBooks inventory-adjustment account.",
+    });
+  }
+
+  try {
+    const data = await QuickBooksSyncSettings.findOneAndUpdate(
+      { _id: "default" },
+      {
+        $set: {
+          inventoryAdjustmentAccountListId: typeof listId === "string" ? listId.trim() : null,
+          updatedBy: request.user.email,
+        },
+      },
+      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+    ).lean();
+
+    let pendingInventoryAdjustments = 0;
+    let syncedInventoryAdjustments = 0;
+
+    if (data.inventoryAdjustmentAccountListId) {
+      const jobs = await SyncJob.find({
+        operationType: "adjustInventory",
+        status: { $in: ["pending", "retryable_failed", "outcome_unknown"] },
+      })
+        .sort({ createdAt: 1 })
+        .limit(100)
+        .lean();
+      pendingInventoryAdjustments = jobs.length;
+
+      for (const job of jobs) {
+        const logId = typeof job.payloadReference === "string"
+          ? job.payloadReference.replace(/^inventory-adjustment:/, "")
+          : "";
+        if (!mongoose.isValidObjectId(logId)) continue;
+
+        const log = await InventoryLog.findById(logId).lean();
+        if (!log) continue;
+        const product = await Product.findById(log.productId).select("quickBooksItemListId").lean();
+        if (!product?.quickBooksItemListId) continue;
+
+        try {
+          const accountingResult = await adjustQuickBooksInventory({
+            accountListId: data.inventoryAdjustmentAccountListId,
+            itemListId: product.quickBooksItemListId,
+            quantityDifference: log.change,
+            refNumber: `INV${String(log._id).replace(/-/g, "").slice(-8)}`,
+            memo: `POS inventory adjustment ${log.reason}${log.note ? `: ${log.note}` : ""}`,
+          });
+          await SyncJob.findByIdAndUpdate(job._id, {
+            $set: {
+              status: "synced",
+              quickBooksTxnId: accountingResult.txnId,
+              processedAt: new Date(),
+              claimToken: null,
+              claimedAt: null,
+              nextAttemptAt: null,
+              lastErrorCode: null,
+              lastError: null,
+            },
+          });
+          syncedInventoryAdjustments += 1;
+        } catch (error) {
+          const code = error instanceof QuickBooksBridgeError
+            ? error.code
+            : "QUICKBOOKS_INVENTORY_SYNC_FAILED";
+          await SyncJob.findByIdAndUpdate(job._id, {
+            $set: {
+              status: "retryable_failed",
+              nextAttemptAt: new Date(Date.now() + 30_000),
+              claimToken: null,
+              claimedAt: null,
+              lastErrorCode: String(code).slice(0, 100),
+              lastError: error instanceof Error ? error.message.slice(0, 1000) : "QuickBooks inventory sync failed.",
+            },
+          });
+        }
+      }
+    }
+
+    return response.json({
+      success: true,
+      data: {
+        inventoryAdjustmentAccountListId: data.inventoryAdjustmentAccountListId,
+        pendingInventoryAdjustments,
+        syncedInventoryAdjustments,
+      },
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return response.status(409).json({
+        success: false,
+        message: "The inventory-adjustment account mapping could not be saved.",
+      });
+    }
+    return next(error);
+  }
+});
+
 router.patch("/quickbooks/mappings/config", requireRole("administration"), async (request, response, next) => {
   const {
     accountsReceivableAccountListId,
     inventoryAdjustmentAccountListId,
+    expenseBankAccountListId,
+    expenseAccountListId,
     defaultCustomerListId,
+    allowSampleCompany,
     taxRateMappings,
     paymentMethodMappings,
     expectedCompanyName,
@@ -678,6 +845,9 @@ router.patch("/quickbooks/mappings/config", requireRole("administration"), async
   if (
     !isValidListId(accountsReceivableAccountListId, true) ||
     !isValidListId(inventoryAdjustmentAccountListId, true) ||
+    !isValidListId(expenseBankAccountListId, true) ||
+    !isValidListId(expenseAccountListId, true) ||
+    (typeof allowSampleCompany !== "undefined" && typeof allowSampleCompany !== "boolean") ||
     (typeof defaultCustomerListId !== "undefined" &&
       !isValidListId(defaultCustomerListId, true)) ||
     !Array.isArray(taxRateMappings) ||
@@ -758,6 +928,15 @@ router.patch("/quickbooks/mappings/config", requireRole("administration"), async
           inventoryAdjustmentAccountListId: inventoryAdjustmentAccountListId
             ? inventoryAdjustmentAccountListId.trim()
             : null,
+          expenseBankAccountListId: expenseBankAccountListId
+            ? expenseBankAccountListId.trim()
+            : null,
+          expenseAccountListId: expenseAccountListId
+            ? expenseAccountListId.trim()
+            : null,
+          ...(typeof allowSampleCompany === "boolean"
+            ? { allowSampleCompany }
+            : {}),
           ...(typeof defaultCustomerListId === "undefined"
             ? {}
             : {

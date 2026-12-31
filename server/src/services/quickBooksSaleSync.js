@@ -134,7 +134,7 @@ async function loadAndVerifyCompany(settings) {
     getQuickBooksPreferences(),
   ]);
   if (
-    company.isSampleCompany ||
+    (company.isSampleCompany && !settings.allowSampleCompany) ||
     company.companyIdentityKey !== settings.expectedCompanyIdentityKey ||
     (settings.expectedCompanyName && company.companyName !== settings.expectedCompanyName) ||
     (settings.expectedLegalCompanyName && company.legalCompanyName !== settings.expectedLegalCompanyName) ||
@@ -142,8 +142,11 @@ async function loadAndVerifyCompany(settings) {
   ) {
     throw syncError("QUICKBOOKS_COMPANY_MISMATCH", "The open QuickBooks company does not match the verified POS company.");
   }
-  if (preferences.multiCurrencyEnabled && preferences.homeCurrencyCode !== "RWF") {
+  if (preferences.multiCurrencyEnabled && preferences.homeCurrencyReferenceAvailable && preferences.homeCurrencyCode !== "RWF") {
     throw syncError("QUICKBOOKS_CURRENCY_MISMATCH", "The QuickBooks home currency must be RWF before posting POS sales.");
+  }
+  if (preferences.multiCurrencyEnabled && !preferences.homeCurrencyReferenceAvailable) {
+    throw syncError("QUICKBOOKS_CURRENCY_UNAVAILABLE", "QuickBooks did not return a home-currency reference. Confirm the RWF currency before posting POS sales.");
   }
 }
 

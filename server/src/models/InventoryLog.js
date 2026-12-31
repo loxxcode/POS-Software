@@ -14,6 +14,11 @@ const inventoryLogSchema = new mongoose.Schema(
       required: true,
       validate: Number.isInteger,
     },
+    costAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     quantityBefore: {
       type: Number,
       required: true,

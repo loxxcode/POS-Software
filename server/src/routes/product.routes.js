@@ -1,10 +1,16 @@
 
 import { Router } from "express";
 import mongoose from "mongoose";
-import { createHash, randomUUID } from "node:crypto";
 import InventoryLog from "../models/InventoryLog.js";
 import Product from "../models/Product.js";
-import SyncJob from "../models/SyncJob.js";
+import QuickBooksSyncSettings from "../models/QuickBooksSyncSettings.js";
+import {
+  createQuickBooksItem,
+  updateQuickBooksItem,
+  adjustQuickBooksInventory,
+  QuickBooksBridgeError,
+  getQuickBooksCatalogs,
+} from "../services/quickBooksBridge.js";
 
 const router = Router();
 
@@ -102,6 +108,93 @@ router.post("/", async (req, res, next) => {
       });
     }
 
+    const existingProduct = await Product.exists({ sku: sku.trim().toUpperCase() });
+    if (existingProduct) {
+      return res.status(409).json({
+        success: false,
+        message: "SKU already exists",
+      });
+    }
+
+    const openingQuantity = Number.isSafeInteger(stockQty) ? stockQty : 0;
+    let settings = null;
+    if (openingQuantity > 0) {
+      settings = await QuickBooksSyncSettings.findById("default").lean();
+      if (!settings?.inventoryAdjustmentAccountListId) {
+        return res.status(409).json({
+          success: false,
+          code: "QUICKBOOKS_INVENTORY_ACCOUNT_REQUIRED",
+          message: "Configure an inventory-adjustment account before creating a product with opening stock.",
+        });
+      }
+    }
+
+    let quickBooksItem;
+    try {
+      const catalogs = await getQuickBooksCatalogs();
+      const accounts = catalogs.accounts || [];
+      const incomeAccount = accounts.find(account =>
+        account.type === "atIncome" || account.type === "atOtherIncome"
+      );
+      const cogsAccount = accounts.find(account => account.type === "atCostOfGoodsSold");
+      const assetAccount = accounts.find(account =>
+        account.type === "atOtherCurrentAsset" || account.type === "atFixedAsset"
+      );
+      if (!incomeAccount || !cogsAccount || !assetAccount) {
+        return res.status(409).json({
+          success: false,
+          code: "QUICKBOOKS_INVENTORY_ACCOUNTS_REQUIRED",
+          message: "QuickBooks requires an income account, cost-of-goods-sold account, and inventory asset account before a new inventory item can be created.",
+        });
+      }
+      quickBooksItem = await createQuickBooksItem({
+        name: name.trim(),
+        salesPrice: sellingPrice,
+        purchaseCost: costPrice || 0,
+        barcode: typeof barcode === "string" ? barcode.trim() : "",
+        incomeAccountListId: incomeAccount.listId,
+        cogsAccountListId: cogsAccount.listId,
+        assetAccountListId: assetAccount.listId,
+      });
+    } catch (error) {
+      if (error instanceof QuickBooksBridgeError) {
+        return res.status(error.statusCode).json({
+          success: false,
+          code: error.code,
+          message: `Product was not saved because QuickBooks rejected or could not complete item creation: ${error.message}`,
+        });
+      }
+      throw error;
+    }
+
+    if (openingQuantity > 0) {
+      try {
+        await adjustQuickBooksInventory({
+          accountListId: settings.inventoryAdjustmentAccountListId,
+          itemListId: quickBooksItem.listId,
+          quantityDifference: openingQuantity,
+          refNumber: `INV${quickBooksItem.listId.replace(/[^A-Za-z0-9]/g, "").slice(-8)}`,
+          memo: `Opening stock for ${name.trim()}`,
+        });
+      } catch (error) {
+        try {
+          await updateQuickBooksItem(quickBooksItem.listId, {
+            name: name.trim(),
+            salesPrice: sellingPrice,
+            isActive: false,
+          });
+        } catch {}
+        if (error instanceof QuickBooksBridgeError) {
+          return res.status(error.statusCode).json({
+            success: false,
+            code: error.code,
+            message: `Product was not saved because QuickBooks rejected the opening-stock adjustment: ${error.message}`,
+          });
+        }
+        throw error;
+      }
+    }
+
     const session = await mongoose.startSession();
     let product;
     try {
@@ -110,6 +203,7 @@ router.post("/", async (req, res, next) => {
           [{
             sku, name, barcode, unit: unit.trim(), taxRate, itemType, isbn, author, category, origin,
             sellingPrice, costPrice, stockQty,
+            quickBooksItemListId: quickBooksItem?.listId || null,
           }],
           { session }
         );
@@ -121,6 +215,7 @@ router.post("/", async (req, res, next) => {
               change: product.stockQty,
               quantityBefore: 0,
               quantityAfter: product.stockQty,
+              costAmount: Number((product.stockQty * (product.costPrice || 0)).toFixed(2)),
               reason: "opening_stock",
               note: "Opening balance set at product creation.",
               performedBy: req.user.email,
@@ -150,7 +245,16 @@ router.post("/", async (req, res, next) => {
 
 // Update product details without changing its stock quantity.
 router.patch("/:id", async (req, res, next) => {
-  const { sku, name, barcode = "", unit = "unit", category = "General", origin = "Local", sellingPrice, costPrice = 0 } = req.body || {};
+  const {
+    sku,
+    name,
+    barcode = "",
+    unit = "unit",
+    category = "General",
+    origin = "Local",
+    sellingPrice,
+    costPrice = 0,
+  } = req.body || {};
   const taxRate = Object.prototype.hasOwnProperty.call(req.body || {}, "taxRate")
     ? req.body.taxRate
     : undefined;
@@ -186,7 +290,7 @@ router.patch("/:id", async (req, res, next) => {
     const existing = await Product.findOne({
       _id: req.params.id,
       active: true,
-    }).select("quickBooksItemListId").lean();
+    }).lean();
     if (!existing) {
       return res.status(404).json({ success: false, message: "Product not found." });
     }
@@ -199,7 +303,24 @@ router.patch("/:id", async (req, res, next) => {
     if (skuConflict) {
       return res.status(409).json({ success: false, message: "A product with this code already exists." });
     }
-
+    if (existing.quickBooksItemListId) {
+      try {
+        await updateQuickBooksItem(existing.quickBooksItemListId, {
+          name: name.trim(),
+          salesPrice: sellingPrice,
+          isActive: true,
+        });
+      } catch (error) {
+        if (error instanceof QuickBooksBridgeError) {
+          return res.status(error.statusCode).json({
+            success: false,
+            code: error.code,
+            message: `Product was not updated because QuickBooks rejected or could not complete the update: ${error.message}`,
+          });
+        }
+        throw error;
+      }
+    }
     const data = await Product.findOneAndUpdate(
       { _id: req.params.id, active: true },
       {
@@ -221,30 +342,62 @@ router.patch("/:id", async (req, res, next) => {
     if (!data) {
       return res.status(404).json({ success: false, message: "Product not found." });
     }
-    if (existing.quickBooksItemListId) {
-      const payloadReference = `update-pos-item:${data._id}`;
-      await SyncJob.create({
-        internalJobId: randomUUID(),
-        operationType: "updateItem",
-        entityType: "item",
-        entityId: data._id,
-        direction: "posToQuickBooks",
-        payloadReference,
-        requestHash: createHash("sha256").update(JSON.stringify({
-          listId: existing.quickBooksItemListId,
-          name: data.name,
-          salesPrice: data.sellingPrice,
-        })).digest("hex"),
-        idempotencyKey: payloadReference,
-        status: "pending",
-      });
-    }
 
     return res.json({ success: true, data });
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({ success: false, message: "A product with this code already exists." });
     }
+    return next(error);
+  }
+});
+
+// Deactivate a QuickBooks-backed product in both systems.
+router.delete("/:id", async (req, res, next) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ success: false, message: "Invalid product ID." });
+  }
+
+  try {
+    const existing = await Product.findOne({
+      _id: req.params.id,
+      active: true,
+      quickBooksItemListId: { $type: "string", $nin: [""] },
+    }).lean();
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: "Only active QuickBooks-backed products can be removed.",
+      });
+    }
+
+    try {
+      await updateQuickBooksItem(existing.quickBooksItemListId, {
+        name: existing.name,
+        salesPrice: existing.sellingPrice,
+        isActive: false,
+      });
+    } catch (error) {
+      if (error instanceof QuickBooksBridgeError) {
+        return res.status(error.statusCode).json({
+          success: false,
+          code: error.code,
+          message: `Product was not removed because QuickBooks rejected or could not complete deactivation: ${error.message}`,
+        });
+      }
+      throw error;
+    }
+
+    await Product.updateOne(
+      { _id: existing._id, active: true },
+      { $set: { active: false } }
+    );
+
+    return res.json({
+      success: true,
+      data: { _id: existing._id, active: false },
+    });
+  } catch (error) {
     return next(error);
   }
 });

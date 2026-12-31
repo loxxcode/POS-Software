@@ -5,6 +5,7 @@ import CustomerPayment from "../models/CustomerPayment.js";
 import Sale from "../models/Sale.js";
 import SyncJob from "../models/SyncJob.js";
 import { randomUUID, createHash } from "node:crypto";
+import { createQuickBooksCustomer, updateQuickBooksCustomer, getQuickBooksCatalogs, QuickBooksBridgeError } from "../services/quickBooksBridge.js";
 
 const router = Router();
 
@@ -17,8 +18,33 @@ router.get("/", async (req, res, next) => {
   }
 });
 
+router.get("/quickbooks", async (_req, res, next) => {
+  try {
+    const catalogs = await getQuickBooksCatalogs();
+    return res.json({
+      success: true,
+      data: (catalogs.customers || []).map(customer => ({
+        listId: customer.listId,
+        name: customer.fullName || customer.name,
+        email: customer.email || "",
+        phone: customer.phone || "",
+        address: customer.address || "",
+      })),
+    });
+  } catch (error) {
+    if (error instanceof QuickBooksBridgeError) {
+      return res.status(error.statusCode).json({
+        success: false,
+        code: error.code,
+        message: error.message,
+      });
+    }
+    return next(error);
+  }
+});
+
 router.post("/", async (req, res, next) => {
-  const { name, email = "", phone = "", tin = "", credit = 0, address = "" } = req.body || {};
+  const { name, email = "", phone = "", tin = "", credit = 0, address = "", quickBooksListId = null } = req.body || {};
   if (
     typeof name !== "string" || !name.trim() || name.trim().length > 41 ||
     typeof email !== "string" || email.length > 254 ||
@@ -26,12 +52,46 @@ router.post("/", async (req, res, next) => {
     typeof phone !== "string" || phone.length > 30 ||
     typeof tin !== "string" || tin.length > 50 ||
     !Number.isFinite(credit) || credit < 0 ||
-    typeof address !== "string" || address.length > 205
+    typeof address !== "string" || address.length > 205 ||
+    (quickBooksListId !== null && (
+      typeof quickBooksListId !== "string" ||
+      !quickBooksListId.trim() ||
+      quickBooksListId.trim().length > 100
+    ))
   ) {
     return res.status(400).json({ success: false, message: "Enter valid customer details." });
   }
 
   try {
+    let resolvedQuickBooksListId = quickBooksListId ? quickBooksListId.trim() : null;
+    if (resolvedQuickBooksListId) {
+      const duplicate = await Customer.exists({ quickBooksListId: quickBooksListId.trim() });
+      if (duplicate) {
+        return res.status(409).json({
+          success: false,
+          message: "That QuickBooks customer is already mapped to another POS customer.",
+        });
+      }
+    } else {
+      try {
+        const created = await createQuickBooksCustomer({
+          name: name.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          address: address.trim(),
+        });
+        resolvedQuickBooksListId = created.listId;
+      } catch (error) {
+        if (error instanceof QuickBooksBridgeError) {
+          return res.status(error.statusCode).json({
+            success: false,
+            code: error.code,
+            message: `Customer was not saved because QuickBooks rejected or could not complete customer creation: ${error.message}`,
+          });
+        }
+        throw error;
+      }
+    }
     const data = await Customer.create({
       name,
       email,
@@ -39,19 +99,7 @@ router.post("/", async (req, res, next) => {
       tin,
       credit,
       address,
-      quickBooksListId: null,
-    });
-    const payloadReference = `pos-customer:${data._id}`;
-    await SyncJob.create({
-      internalJobId: randomUUID(),
-      operationType: "createCustomer",
-      entityType: "customer",
-      entityId: data._id,
-      direction: "posToQuickBooks",
-      payloadReference,
-      requestHash: createHash("sha256").update(payloadReference).digest("hex"),
-      idempotencyKey: payloadReference,
-      status: "pending",
+      quickBooksListId: resolvedQuickBooksListId,
     });
     res.status(201).json({ success: true, data });
   } catch (error) {
@@ -220,7 +268,7 @@ router.patch("/:id", async (req, res, next) => {
     return res.status(400).json({ success: false, message: "Invalid customer ID." });
   }
 
-  const { name, email = "", phone = "", tin = "", credit = 0, address = "" } = req.body || {};
+  const { name, email = "", phone = "", tin = "", credit = 0, address = "", quickBooksListId = undefined } = req.body || {};
   if (
     typeof name !== "string" || !name.trim() || name.trim().length > 120 ||
     typeof email !== "string" || email.length > 254 ||
@@ -228,7 +276,12 @@ router.patch("/:id", async (req, res, next) => {
     typeof phone !== "string" || phone.length > 30 ||
     typeof tin !== "string" || tin.length > 50 ||
     !Number.isFinite(credit) || credit < 0 ||
-    typeof address !== "string" || address.length > 300
+    typeof address !== "string" || address.length > 300 ||
+    (quickBooksListId !== undefined && quickBooksListId !== null && (
+      typeof quickBooksListId !== "string" ||
+      !quickBooksListId.trim() ||
+      quickBooksListId.trim().length > 100
+    ))
   ) {
     return res.status(400).json({ success: false, message: "Enter valid customer details." });
   }
@@ -246,32 +299,74 @@ router.patch("/:id", async (req, res, next) => {
       }
     }
 
+    let resolvedQuickBooksListId = existing.quickBooksListId;
+    if (quickBooksListId !== undefined) {
+      const normalizedListId = typeof quickBooksListId === "string" ? quickBooksListId.trim() : null;
+      const duplicate = normalizedListId
+        ? await Customer.exists({ _id: { $ne: req.params.id }, quickBooksListId: normalizedListId })
+        : null;
+      if (duplicate) {
+        return res.status(409).json({
+          success: false,
+          message: "That QuickBooks customer is already mapped to another POS customer.",
+        });
+      }
+      resolvedQuickBooksListId = normalizedListId;
+    }
+
+    if (resolvedQuickBooksListId) {
+      try {
+        await updateQuickBooksCustomer(resolvedQuickBooksListId, {
+          name: name.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          address: address.trim(),
+        });
+      } catch (error) {
+        if (error instanceof QuickBooksBridgeError) {
+          return res.status(error.statusCode).json({
+            success: false,
+            code: error.code,
+            message: `Customer was not updated because QuickBooks rejected or could not complete the update: ${error.message}`,
+          });
+        }
+        throw error;
+      }
+    } else {
+      try {
+        const created = await createQuickBooksCustomer({
+          name: name.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          address: address.trim(),
+        });
+        resolvedQuickBooksListId = created.listId;
+      } catch (error) {
+        if (error instanceof QuickBooksBridgeError) {
+          return res.status(error.statusCode).json({
+            success: false,
+            code: error.code,
+            message: `Customer was not updated because QuickBooks rejected or could not complete customer creation: ${error.message}`,
+          });
+        }
+        throw error;
+      }
+    }
+
     const data = await Customer.findByIdAndUpdate(
       req.params.id,
-      { name, email, phone, tin, credit, address },
+      {
+        name,
+        email,
+        phone,
+        tin,
+        credit,
+        address,
+        quickBooksListId: resolvedQuickBooksListId,
+      },
       { new: true, runValidators: true }
     );
     if (!data) return res.status(404).json({ success: false, message: "Customer not found." });
-    if (existing.quickBooksListId) {
-      const payloadReference = `update-pos-customer:${data._id}`;
-      await SyncJob.create({
-        internalJobId: randomUUID(),
-        operationType: "updateCustomer",
-        entityType: "customer",
-        entityId: data._id,
-        direction: "posToQuickBooks",
-        payloadReference,
-        requestHash: createHash("sha256").update(JSON.stringify({
-          listId: existing.quickBooksListId,
-          name: data.name,
-          email: data.email,
-          phone: data.phone,
-          address: data.address,
-        })).digest("hex"),
-        idempotencyKey: payloadReference,
-        status: "pending",
-      });
-    }
     res.json({ success: true, data });
   } catch (error) {
     next(error);
